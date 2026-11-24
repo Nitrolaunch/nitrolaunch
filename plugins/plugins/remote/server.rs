@@ -472,7 +472,7 @@ async fn sync(mut state: State) -> anyhow::Result<Response<Full<Bytes>>> {
 	let templates = config
 		.templates
 		.iter()
-		.map(|(id, template)| (id.to_string(), template.clone()))
+		.map(|(id, template)| (id.to_string(), template.original_config().clone()))
 		.collect::<HashMap<_, _>>();
 	let base_template = config.base_template.clone();
 	let response = SyncResponse {
