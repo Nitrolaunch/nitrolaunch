@@ -4,7 +4,9 @@ use nitro_config::ConfigKind;
 use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
-use nitro_instance::template::{ComponentFormat, ComponentWithSource};
+use nitro_instance::template::{
+	ComponentApplyMode, ComponentFormat, ComponentMergeMode, TemplateComponent,
+};
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
 use nitro_pkg::{PackageContentType, PackageSearchResults, RecommendedPackage, RequiredPackage};
@@ -1460,21 +1462,58 @@ def_hook!(
 );
 
 /// Argument for the ApplyComponents hook
-#[derive(Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Serialize, Deserialize)]
 pub struct ApplyComponentsArg {
 	/// The instance's configuration
 	pub config: InstanceConfig,
 	/// The components to apply
-	pub components: Vec<ComponentWithSource>,
+	pub components: Vec<TemplateComponent>,
+	/// The source directory, either the blob storage directory or instance directory
+	pub source_dir: String,
 	/// The target directory to apply the components to
 	pub target_dir: String,
+	/// The mode for application, whether we are saving or restoring components
+	pub apply_mode: ComponentApplyMode,
+	/// The default merge mode for components
+	pub merge_mode: ComponentMergeMode,
 }
 
 /// Result from the ApplyComponents hook
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct ApplyComponentsResult {
-	/// The components that failed to apply
-	pub failed_components: Vec<ComponentWithSource>,
+	/// The components that were successfully applied
+	pub successful_components: Vec<TemplateComponent>,
+}
+
+def_hook!(
+	RemoveComponents,
+	"remove_components",
+	"Hook for removing components from an instance",
+	RemoveComponentsArg,
+	RemoveComponentsResult,
+	1,
+);
+
+/// Argument for the RemoveComponents hook
+#[derive(Serialize, Deserialize)]
+pub struct RemoveComponentsArg {
+	/// The instance's configuration
+	pub config: InstanceConfig,
+	/// The components to remove
+	pub components: Vec<TemplateComponent>,
+	/// Components that existed in the instance prior to application
+	pub pretemplate_components: Vec<TemplateComponent>,
+	/// The target directory to remove the components from, either the blob storage directory or instance directory
+	pub target_dir: String,
+	/// Whether we are removing stored or applied components
+	pub apply_mode: ComponentApplyMode,
+}
+
+/// Result from the RemoveComponents hook
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RemoveComponentsResult {
+	/// The components that were successfully removed
+	pub successful_components: Vec<TemplateComponent>,
 }

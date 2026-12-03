@@ -248,6 +248,14 @@ impl InstanceLockfile {
 		&self.contents.components
 	}
 
+	/// Checks if a component has been applied to the instance
+	pub fn has_component(&self, component: &TemplateComponent) -> bool {
+		self.contents
+			.components
+			.iter()
+			.any(|x| x.fully_equal(component))
+	}
+
 	/// Updates a component in the lockfile, returning the previous component if it existed,
 	/// which should be removed before the new one is applied
 	pub fn update_component(&mut self, component: TemplateComponent) -> Option<TemplateComponent> {
@@ -280,6 +288,36 @@ impl InstanceLockfile {
 			.cloned()
 			.collect()
 	}
+
+	/// Gets the pretemplate components
+	pub fn get_pretemplate_components(&self) -> &Vec<TemplateComponent> {
+		&self.contents.pretemplate_components
+	}
+
+	/// Gets the pretemplate component that matches the given component, if it exists
+	pub fn get_pretemplate_component(
+		&self,
+		component: &TemplateComponent,
+	) -> Option<&TemplateComponent> {
+		self.contents
+			.pretemplate_components
+			.iter()
+			.find(|x| *x == component)
+	}
+
+	/// Updates a pretemplate component in the lockfile, adding it if it doesn't exist
+	pub fn update_pretemplate_component(&mut self, component: TemplateComponent) {
+		if let Some(pos) = self
+			.contents
+			.pretemplate_components
+			.iter()
+			.position(|x| x == &component)
+		{
+			self.contents.pretemplate_components[pos] = component;
+		} else {
+			self.contents.pretemplate_components.push(component);
+		}
+	}
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -304,6 +342,9 @@ pub(crate) struct InstanceLockfileContents {
 	/// Currently installed components from templates
 	#[serde(default)]
 	pub components: Vec<TemplateComponent>,
+	/// Components existent in the instance before templates were applied, used for later restoration
+	#[serde(default)]
+	pub pretemplate_components: Vec<TemplateComponent>,
 }
 
 /// Package stored in the instance lockfile
@@ -390,6 +431,7 @@ mod tests {
 				addons: Vec::new(),
 				modpack: None,
 				components: Vec::new(),
+				pretemplate_components: Vec::new(),
 			},
 			path: PathBuf::from("/tmp/test_lock.json"),
 		}
