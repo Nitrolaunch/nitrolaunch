@@ -218,3 +218,4 @@ hook_interface!(
 	AddComponentFormats
 );
 hook_interface!(apply_components, "apply_components", ApplyComponents);
+hook_interface!(remove_components, "remove_components", RemoveComponents);

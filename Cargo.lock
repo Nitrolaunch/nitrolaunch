@@ -5073,6 +5073,7 @@ dependencies = [
  "sha2 0.10.9",
  "simd-json",
  "sysinfo",
+ "tar",
  "tokio",
  "version-compare",
  "zip",

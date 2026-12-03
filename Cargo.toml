@@ -225,6 +225,7 @@ serde_json = { workspace = true }
 simd-json = { workspace = true }
 sha2 = { workspace = true }
 sysinfo = { workspace = true }
+tar = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-std"] }
 version-compare = { workspace = true }
 zip = { workspace = true }
