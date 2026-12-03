@@ -14,6 +14,8 @@ use nitro_shared::{
 
 /// Applying and resolving templates on instances
 pub mod apply;
+/// Built-in template components
+mod builtin;
 /// Installing and launching proxies on templates
 pub mod proxy;
 
@@ -149,9 +151,4 @@ pub fn load_templates(
 	}
 
 	Ok(templates)
-}
-
-/// Gets the storage path for a component in the storage directory based on its hash
-pub fn get_component_storage_path(hash: &str, storage_dir: &Path) -> PathBuf {
-	storage_dir.join(&hash[0..2]).join(hash)
 }
