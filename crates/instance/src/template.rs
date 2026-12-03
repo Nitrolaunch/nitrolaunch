@@ -1,4 +1,5 @@
 use std::{
+	collections::HashMap,
 	path::{Path, PathBuf},
 	sync::LazyLock,
 };
@@ -16,6 +17,23 @@ pub static BUILTIN_FILE_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| Com
 	name: "File".into(),
 	plugin: None,
 	aliases: Vec::new(),
+	merge_modes: {
+		let mut map = HashMap::new();
+		map.insert(ComponentMergeMode::Replace, "Files will replace existing files. Directories will be replaced including all of their contents.".into());
+		map.insert(
+			ComponentMergeMode::MergeUnder,
+			"Existing files will be skipped. Existing directories will be merged with the new directory, preserving existing files and adding new ones.".into(),
+		);
+		map.insert(
+			ComponentMergeMode::MergeOver,
+			"Existing files will be replaced. Existing directories will be merged with the new directory, replacing existing files and adding new ones.".into(),
+		);
+		map.insert(
+			ComponentMergeMode::Skip,
+			"Existing files and directories will be skipped".into(),
+		);
+		map
+	},
 });
 
 /// Built-in JSON component format
@@ -24,6 +42,26 @@ pub static BUILTIN_JSON_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| Com
 	name: "JSON".into(),
 	plugin: None,
 	aliases: Vec::new(),
+	merge_modes: {
+		let mut map = HashMap::new();
+		map.insert(
+			ComponentMergeMode::Replace,
+			"The JSON data will replace existing data".into(),
+		);
+		map.insert(
+			ComponentMergeMode::MergeUnder,
+			"The JSON data will be merged with existing data, preserving existing keys and adding new ones".into(),
+		);
+		map.insert(
+			ComponentMergeMode::MergeOver,
+			"The JSON data will be merged with existing data, replacing existing keys and adding new ones. Arrays will overwrite.".into(),
+		);
+		map.insert(
+			ComponentMergeMode::Skip,
+			"Existing JSON data will be skipped".into(),
+		);
+		map
+	},
 });
 
 /// Structure for the template.json file inside a template
@@ -56,7 +94,7 @@ pub struct TemplateComponent {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub merge_mode: Option<ComponentMergeMode>,
-	/// BLAKE3 hash of the component, stored in hex
+	/// Hash of the component. Can be whatever the format wants, but must be unique to the data of the component.
 	pub hash: String,
 }
 
@@ -66,11 +104,14 @@ impl TemplateComponent {
 		self.plugin.is_none()
 	}
 
-	/// Reads the hash of the component
-	pub fn hash(&self) -> Option<[u8; 32]> {
-		let mut out = [0u8; 32];
-		hex::decode_to_slice(&self.hash, &mut out).ok()?;
-		Some(out)
+	/// Sets the hash of the component to a hex-encoded string of the given hash
+	pub fn set_hash_hex(&mut self, hash: &[u8]) {
+		self.hash = hex::encode(hash);
+	}
+
+	/// Gets the hash of the component as a byte array if it is stored as hex
+	pub fn get_hash_hex(&self) -> Vec<u8> {
+		hex::decode(&self.hash).unwrap_or_default()
 	}
 
 	/// Gets the full path of the component, including the plugin and format
@@ -85,6 +126,11 @@ impl TemplateComponent {
 	/// Splits the path of the component into location and file parts, before and after the first colon
 	pub fn path_parts(&self) -> (&str, &str) {
 		path_parts(&self.path)
+	}
+
+	/// Counts the number of components in the path, separated by slashes or colons
+	pub fn path_len(&self) -> usize {
+		path_len(&self.path)
 	}
 
 	/// Checks if this component is fully equal to another component, including the hash
@@ -150,6 +196,11 @@ impl InstanceComponent {
 	pub fn path_parts(&self) -> (&str, &str) {
 		path_parts(&self.path)
 	}
+
+	/// Counts the number of components in the path, separated by slashes or colons
+	pub fn path_len(&self) -> usize {
+		path_len(&self.path)
+	}
 }
 
 impl PartialEq for InstanceComponent {
@@ -171,13 +222,16 @@ pub struct ComponentFormat {
 	pub plugin: Option<String>,
 	/// Aliases for the format ID, used to make typing easier for users
 	pub aliases: Vec<String>,
+	/// Merge modes supported by the format, with descriptions for what each mode does
+	pub merge_modes: HashMap<ComponentMergeMode, String>,
 }
 
 /// Determines the direction of applying a component to a destination
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ComponentApplyMode {
-	/// We are saving the component to storage from an instance
+	/// We are saving the component to storage from an instance.
+	/// In this mode, component hashes will be empty and must be calculated by the format.
 	Save,
 	/// We are restoring the component from storage into an instance
 	Restore,
@@ -214,7 +268,7 @@ pub enum ComponentLocation {
 }
 
 /// Merge mode for components when applying a component to a destination
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum ComponentMergeMode {
 	/// Merge the component underneath existing destination components
@@ -234,6 +288,17 @@ pub enum ComponentMergeMode {
 
 fn path_parts(path: &str) -> (&str, &str) {
 	path.split_once(':').unwrap_or((path, ""))
+}
+
+/// Counts the number of components in a path, separated by slashes or colons
+fn path_len(path: &str) -> usize {
+	let mut count = 0;
+	for c in path.chars() {
+		if c == '/' || c == ':' {
+			count += 1;
+		}
+	}
+	count
 }
 
 /// Gets the storage directory for a component based on the format and plugin

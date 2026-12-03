@@ -2,7 +2,8 @@ use std::path::Path;
 
 use anyhow::bail;
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, TemplateComponent,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentLocation,
+	TemplateComponent,
 };
 
 mod file;
@@ -35,9 +36,37 @@ pub async fn apply_builtin_component(
 	debug_assert_eq!(component.plugin, None);
 
 	if component.format == BUILTIN_FILE_FORMAT.id {
-		file::apply_file(component, src_dir, dest_dir, apply_mode).await?;
+		file::apply(component, src_dir, dest_dir, apply_mode).await?;
 	} else if component.format == BUILTIN_JSON_FORMAT.id {
-		json::apply_json(component, src_dir, dest_dir, apply_mode).await?;
+		json::apply(component, src_dir, dest_dir, apply_mode).await?;
+	} else {
+		bail!("Unknown builtin component format: {}", component.format);
+	}
+
+	Ok(())
+}
+
+/// Removes a builtin component
+pub async fn remove_builtin_component(
+	component: &TemplateComponent,
+	pretemplate_component: Option<&TemplateComponent>,
+	storage_dir: &Path,
+	dest_dir: &Path,
+	location: ComponentLocation,
+) -> anyhow::Result<()> {
+	debug_assert_eq!(component.plugin, None);
+
+	if component.format == BUILTIN_FILE_FORMAT.id {
+		file::remove(
+			component,
+			pretemplate_component,
+			storage_dir,
+			dest_dir,
+			location,
+		)
+		.await?;
+	} else if component.format == BUILTIN_JSON_FORMAT.id {
+		// TODO
 	} else {
 		bail!("Unknown builtin component format: {}", component.format);
 	}
