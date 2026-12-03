@@ -1501,6 +1501,9 @@ pub struct ApplyComponentsArg {
 pub struct ApplyComponentsResult {
 	/// The components that were successfully applied
 	pub successful_components: Vec<TemplateComponent>,
+	/// In store mode, components that were stored with hashes computed.
+	/// In restore mode, pretemplate components that existed in the instance prior to application, with hashes computed.
+	pub result_components: Vec<TemplateComponent>,
 }
 
 def_hook!(
@@ -1523,6 +1526,8 @@ pub struct RemoveComponentsArg {
 	pub pretemplate_components: Vec<TemplateComponent>,
 	/// The target directory to remove the components from, either the blob storage directory or instance directory
 	pub target_dir: String,
+	/// The blob storage directory for components
+	pub storage_dir: String,
 	/// Whether we are removing stored or applied components
 	pub apply_mode: ComponentApplyMode,
 }
