@@ -203,6 +203,7 @@ zip = { version = "3.0.0", default-features = false, features = ["deflate"] }
 [dependencies]
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+blake3 = { workspace = true }
 cfg-match = { workspace = true }
 dashmap = { workspace = true }
 directories = { workspace = true }

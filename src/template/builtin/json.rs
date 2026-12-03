@@ -7,7 +7,7 @@ use nitro_core::io::{
 use nitro_instance::template::{ComponentApplyMode, ComponentMergeMode, TemplateComponent};
 use nitro_shared::{io::check_path, util::merge_json_objects};
 
-pub async fn apply_json(
+pub async fn apply(
 	component: &TemplateComponent,
 	src_dir: &Path,
 	dest_dir: &Path,
