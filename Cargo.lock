@@ -5036,6 +5036,7 @@ version = "0.32.2"
 dependencies = [
  "anyhow",
  "async-trait",
+ "blake3",
  "cfg-match",
  "dashmap",
  "directories",
