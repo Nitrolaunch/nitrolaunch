@@ -105,3 +105,9 @@ pub fn dir_size(path: &Path) -> anyhow::Result<usize> {
 		Ok(sum)
 	}
 }
+
+/// Checks whether a path contains parent directory references, returning true if it does, false otherwise
+pub fn check_path(path: &Path) -> bool {
+	path.components()
+		.any(|c| matches!(c, std::path::Component::ParentDir))
+}
