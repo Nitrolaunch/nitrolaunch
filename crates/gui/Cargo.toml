@@ -31,6 +31,15 @@ generate_desktop_entry = true
 [package.metadata.packager.deb]
 desktop_template = "assets/Nitrolaunch.desktop"
 
+[package.metadata.generate-rpm]
+name = "nitrolaunch-gui"
+summary = "Nitrolaunch Minecraft launcher GUI"
+assets = [
+  { source = "target/release/nitro_gui", dest = "/usr/bin/nitro_gui", mode = "755" },
+  { source = "crates/gui/assets/Nitrolaunch.desktop", dest = "/usr/share/applications/Nitrolaunch.desktop", mode = "644" },
+  { source = "crates/gui/assets/icon_128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/nitro_gui.png", mode = "644" },
+]
+
 [features]
 devtools = ["freya/devtools"]
 profiler = ["freya/metrics"]

@@ -105,6 +105,15 @@ jobs:
             --out-dir dist \
             --formats deb,appimage
 
+      - name: Package RPM (Linux)
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: |
+          cargo install cargo-generate-rpm --locked
+          mkdir -p crates/gui/dist
+          cargo generate-rpm -p nitro_gui \
+            --profile "${{ env.BUILD_PROFILE }}" \
+            -o crates/gui/dist/Nitrolaunch.rpm
+
       - name: Build Flatpak bundle (Linux)
         if: ${{ matrix.os == 'ubuntu-latest' }}
         run: |

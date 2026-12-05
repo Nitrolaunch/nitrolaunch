@@ -144,11 +144,12 @@ jobs:
             case "$file" in
               *.AppImage) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}_x86_64.AppImage" ;;
               *.deb) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}_amd64.deb" ;;
+              *.rpm) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}_x86_64.rpm" ;;
               *.flatpak) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}.flatpak" ;;
               *.msi) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}_x64_en-US.msi" ;;
               *.dmg) cp "$file" "release-assets/Nitrolaunch_app_${NITRO_VERSION}_universal.dmg" ;;
             esac
-          done < <(find artifacts/gui -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.flatpak' -o -name '*.msi' -o -name '*.dmg' \))
+          done < <(find artifacts/gui -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.flatpak' -o -name '*.msi' -o -name '*.dmg' \))
 
           for platform in linux windows macos; do
             while IFS= read -r file; do
