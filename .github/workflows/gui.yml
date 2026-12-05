@@ -110,7 +110,7 @@ jobs:
         run: |
           cargo install cargo-generate-rpm --locked
           mkdir -p crates/gui/dist
-          cargo generate-rpm -p nitro_gui \
+          cargo generate-rpm -p crates/gui \
             --profile "${{ env.BUILD_PROFILE }}" \
             -o crates/gui/dist/Nitrolaunch.rpm
 
