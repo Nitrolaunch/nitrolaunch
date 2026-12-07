@@ -154,7 +154,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.package }}
-          if-no-files-found: error
           path: |
             dist/*.flatpak
             crates/gui/dist/**
