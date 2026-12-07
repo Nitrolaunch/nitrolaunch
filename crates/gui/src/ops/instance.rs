@@ -448,8 +448,13 @@ impl QueryCapability for FetchInstanceOutput {
 						&mut output,
 					)
 					.await?;
+				let contents = if contents.len() > after as usize {
+					&contents[after as usize..]
+				} else {
+					""
+				};
 				Ok(Some(GetInstanceOutputResult {
-					output: contents,
+					output: contents.to_string(),
 					process_id: 0,
 				}))
 			} else {
