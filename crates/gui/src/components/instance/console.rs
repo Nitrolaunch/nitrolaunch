@@ -60,6 +60,7 @@ impl Component for InstanceConsole {
 						total_content.set(None);
 						byte_count2.set(0);
 						*process_id.write() = new_content.process_id;
+						return;
 					}
 					let combined = total_content
 						.peek()
