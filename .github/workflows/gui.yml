@@ -155,5 +155,5 @@ jobs:
         with:
           name: ${{ matrix.package }}
           path: |
-            dist/*.flatpak
+            dist/**
             crates/gui/dist/**
