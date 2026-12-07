@@ -139,11 +139,7 @@ impl<C: ConsoleImpl> Component for Console<C> {
 			}),
 		)
 		.header_width(Size::auto())
-		.child(SelectOption::new(
-			None,
-			"All Messages",
-			Some("speech_bubble"),
-		))
+		.child(SelectOption::new(None, "All Messages", Some("text")))
 		.child(SelectOption::new(
 			Some(MessageType::Error),
 			"Errors",
@@ -158,7 +154,14 @@ impl<C: ConsoleImpl> Component for Console<C> {
 			Some(MessageType::Info),
 			"Info",
 			Some("info"),
-		));
+		))
+		.maybe_child(self.console.show_chat_option(), || {
+			SelectOption::new(
+				Some(MessageType::Chat),
+				"Chat Messages",
+				Some("speech_bubble"),
+			)
+		});
 
 		let console2 = self.console.clone();
 		let file_selector = Dropdown::new(
@@ -240,6 +243,10 @@ pub trait ConsoleImpl: PartialEq + Clone + 'static {
 	fn input_fn(&self) -> Option<impl Fn(String) -> bool + 'static> {
 		None::<Box<dyn Fn(String) -> bool>>
 	}
+
+	fn show_chat_option(&self) -> bool {
+		false
+	}
 }
 
 #[derive(PartialEq, Clone)]
@@ -247,12 +254,19 @@ enum MessageType {
 	Info,
 	Warning,
 	Error,
+	Chat,
 }
 
 fn line_matches_ty(line: &str, ty: Option<&MessageType>, uppercase_buf: &mut String) -> bool {
 	match ty {
 		None => true,
-		Some(ty) => line_type(line, uppercase_buf).as_ref() == Some(ty),
+		Some(ty) => {
+			if ty == &MessageType::Chat {
+				line.contains("[CHAT]")
+			} else {
+				line_type(line, uppercase_buf).as_ref() == Some(ty)
+			}
+		}
 	}
 }
 

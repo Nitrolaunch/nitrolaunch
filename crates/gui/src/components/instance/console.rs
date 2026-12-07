@@ -131,4 +131,8 @@ impl ConsoleImpl for Impl {
 		// 	true
 		// })
 	}
+
+	fn show_chat_option(&self) -> bool {
+		true
+	}
 }
