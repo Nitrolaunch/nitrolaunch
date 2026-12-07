@@ -172,7 +172,12 @@ impl<H: Hook> HookHandle<H> {
 					o,
 				)
 				.await
-				.context("Failed to poll executable hook")?,
+				.with_context(|| {
+					format!(
+						"Failed to poll executable hook for plugin '{}'",
+						self.plugin_id
+					)
+				})?,
 			HookHandleInner::WASM(inner) => {
 				inner.run(o).await?;
 				inner.has_result()
