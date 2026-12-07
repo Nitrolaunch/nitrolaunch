@@ -487,7 +487,7 @@ simple_query!(
 
 			let logs = instance.get_logs(&back_state.plugins, &back_state.paths, &mut o).await?;
 
-			Ok(logs.into_iter().collect())
+			Ok(logs.into_iter().rev().collect())
 		})
 	}
 );
