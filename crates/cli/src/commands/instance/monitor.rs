@@ -60,7 +60,7 @@ struct State<'a> {
 	/// Receiver for instance output updates
 	output_rx: Receiver<InstanceOutput>,
 	/// Receiver for instance status updates
-	status_rx: Receiver<Vec<InstanceID>>,
+	status_rx: tokio::sync::watch::Receiver<Vec<InstanceID>>,
 	/// Available instances
 	instances: Vec<InstanceID>,
 	/// Output for each instance
@@ -99,10 +99,17 @@ impl<'a> State<'a> {
 	/// Initialize state with widgets
 	fn new(config: Config, paths: Paths, instances: Vec<InstanceID>) -> anyhow::Result<Self> {
 		// Setup worker
+		let registry = RunningInstanceRegistry::open(&paths)?;
+		let running_instances: Vec<InstanceID> = registry
+			.iter_entries()
+			.map(|entry| entry.instance_id.clone().into())
+			.collect();
 		let (output_tx, output_rx) = tokio::sync::mpsc::channel(4);
 		let (focus_tx, focus_rx) = tokio::sync::mpsc::channel(4);
-		let (status_tx, status_rx) = tokio::sync::mpsc::channel(4);
-		let handle = tokio::spawn(worker_thread(config, paths, output_tx, focus_rx, status_tx));
+		let (status_tx, status_rx) = tokio::sync::watch::channel(running_instances.clone());
+		let handle = tokio::spawn(worker_thread(
+			config, paths, output_tx, focus_rx, status_tx, registry,
+		));
 
 		// Input bar
 		let mut input = TextArea::new(Vec::new());
@@ -124,7 +131,7 @@ impl<'a> State<'a> {
 			output_rx,
 			instances,
 			output: HashMap::new(),
-			running_instances: Vec::new(),
+			running_instances,
 			focus: FocusState::List,
 			input,
 			instance_list,
@@ -247,8 +254,8 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 			should_render = true;
 		}
 
-		if let Ok(running_instances) = state.status_rx.try_recv() {
-			state.running_instances = running_instances;
+		if state.status_rx.has_changed().unwrap_or(false) {
+			state.running_instances = state.status_rx.borrow_and_update().clone();
 			should_render = true;
 		}
 
@@ -639,14 +646,13 @@ async fn worker_thread(
 	paths: Paths,
 	output_tx: Sender<InstanceOutput>,
 	mut task_rx: Receiver<Task>,
-	status_tx: Sender<Vec<InstanceID>>,
+	status_tx: tokio::sync::watch::Sender<Vec<InstanceID>>,
+	mut registry: RunningInstanceRegistry,
 ) {
 	let mut focus = None;
 	let mut output_interval = tokio::time::interval(LOCAL_INSTANCE_OUTPUT_UPDATE_RATE);
 	let mut local_status_interval = tokio::time::interval(Duration::from_millis(150));
 	let mut remote_status_interval = tokio::time::interval(REMOTE_STATUS_UPDATE_INTERVAL);
-	let mut registry = RunningInstanceRegistry::open(&paths).unwrap();
-
 	loop {
 		tokio::select! {
 			Some(task) = task_rx.recv() => {
@@ -691,13 +697,13 @@ async fn worker_thread(
 			_ = local_status_interval.tick() => {
 				let _ = registry.reread();
 				let _ = registry.update_from_plugins(false, &config.plugins, &paths, &mut NoOp).await;
-				let _ = status_tx.try_send(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
+				status_tx.send_replace(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
 				let _ = registry.write();
 			}
 			_ = remote_status_interval.tick() => {
 				let _ = registry.reread();
 				let _ = registry.update_from_plugins(true, &config.plugins, &paths, &mut NoOp).await;
-				let _ = status_tx.try_send(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
+				status_tx.send_replace(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
 				let _ = registry.write();
 			}
 		}
