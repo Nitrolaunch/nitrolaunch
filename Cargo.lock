@@ -2469,8 +2469,9 @@ dependencies = [
 
 [[package]]
 name = "freya"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "537b3de6c50962fa5a4aab047dadb41ba95e24730e4765cd0223bc5a31692ca4"
 dependencies = [
  "cfg-if",
  "freya-android",
@@ -2491,8 +2492,9 @@ dependencies = [
 
 [[package]]
 name = "freya-android"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b89dff718510c959520bbda62ba9dd85128e7d4c72233128053cd1b8d176cce"
 dependencies = [
  "freya-components",
  "freya-core",
@@ -2504,8 +2506,9 @@ dependencies = [
 
 [[package]]
 name = "freya-animation"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b43a5c91ac40d26cd11c76b3c1ff6f7dfdbef8d5ad8fdebc70c34432d5d93f75"
 dependencies = [
  "easer",
  "freya-core",
@@ -2513,8 +2516,9 @@ dependencies = [
 
 [[package]]
 name = "freya-clipboard"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "260e7180ee24548f1c6ee16e89b3b0e44190095aea3af7eead4f20604f6f5946"
 dependencies = [
  "copypasta",
  "freya-core",
@@ -2524,8 +2528,9 @@ dependencies = [
 
 [[package]]
 name = "freya-components"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3eb426641bd9f65eddd0eb5aaab2cc446f57e8778461d401be6e188b5bbff60"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2548,8 +2553,9 @@ dependencies = [
 
 [[package]]
 name = "freya-core"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0c03b5b8fed573099890f4a172db67e2164d6b601f279c739f36a28dec05e6c"
 dependencies = [
  "accesskit",
  "async-io",
@@ -2581,8 +2587,9 @@ dependencies = [
 
 [[package]]
 name = "freya-devtools"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73a77d2acb86c363df4bac76034f96de4492503c56813159b386c46da5f3a210"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2601,8 +2608,9 @@ dependencies = [
 
 [[package]]
 name = "freya-edit"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7c0fdb0ba4169ce3063ca86d1ab1499367104bbdea8acb24e538450761b5060"
 dependencies = [
  "bitflags 2.13.2",
  "freya-clipboard",
@@ -2615,16 +2623,18 @@ dependencies = [
 
 [[package]]
 name = "freya-engine"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f26322747de63199e99dd380506127cb502fb2af221a8323195db29690cef98d"
 dependencies = [
  "freya-skia-safe",
 ]
 
 [[package]]
 name = "freya-markdown"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1c21d0a59d3d6701b227403bb07c270080571030c39827d2105020cebc7e6ee"
 dependencies = [
  "freya-components",
  "freya-core",
@@ -2634,8 +2644,9 @@ dependencies = [
 
 [[package]]
 name = "freya-metrics-plugin"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19877f8ffe6f27ab48452f55fd2b9e0ca4ad6e149ea466007c331d7c67c4d363"
 dependencies = [
  "freya-core",
  "freya-engine",
@@ -2645,8 +2656,9 @@ dependencies = [
 
 [[package]]
 name = "freya-query"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "58b3da0612e71bfba997df6338a197758afc27ffd8c1d7c928c625da70fe901d"
 dependencies = [
  "freya-core",
  "futures-util",
@@ -2654,25 +2666,27 @@ dependencies = [
 
 [[package]]
 name = "freya-radio"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e1388b0d26a5cdeddd071712433ef77b149d1339941006807f630390968ac06"
 dependencies = [
  "freya-core",
 ]
 
 [[package]]
 name = "freya-sdk"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adb95bb0825b9a28d68cb5120c7a4505e4999073585942948b771785a57bb934"
 dependencies = [
  "freya-core",
 ]
 
 [[package]]
 name = "freya-skia-bindings"
-version = "0.105.0-beta.1"
+version = "0.104.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12f97166eefe7fc96cde7f6dd323deea7e2b91a03d631042b475cf2dd4d76766"
+checksum = "8b842f8c0e9b10134a4f6a9a12af88ac9502dac119a0c9340f0fcd833b51f34a"
 dependencies = [
  "bindgen",
  "cc",
@@ -2687,9 +2701,9 @@ dependencies = [
 
 [[package]]
 name = "freya-skia-safe"
-version = "0.105.0-beta.1"
+version = "0.104.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "510322b0991946b86dc8cc7bce88a99a995c6b6f6be73fe572a31b9ea1615b68"
+checksum = "1ea5f92b1bb2850278a94883f3aca84dd28d49320b4cf44941a43cd40b595c54"
 dependencies = [
  "base64 0.23.1",
  "bitflags 2.13.2",
@@ -2700,9 +2714,9 @@ dependencies = [
 
 [[package]]
 name = "freya-skia-svg-macros"
-version = "0.105.0-beta.1"
+version = "0.104.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c55d2827ddf2c24fe7d9584f54c622da16a6e883d251dc4c3d1ac99fb1ad8532"
+checksum = "b066d6dcffdaccd60ce58a171ea4cb700d8e04b31564f071195df4702c0e494a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2711,8 +2725,9 @@ dependencies = [
 
 [[package]]
 name = "freya-winit"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95694afeb922111045e6ac3d59728369647e16ebc20da36b41b4146d29a293fa"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -5857,8 +5872,9 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 
 [[package]]
 name = "pathgraph"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa0339ec7da1cff07a80109738535e8a0e8bd3563a81b90e6fbe7343e89885bb"
 
 [[package]]
 name = "pem"
@@ -6434,8 +6450,9 @@ checksum = "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09"
 
 [[package]]
 name = "ragnarok"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10d56484b3e3d6dcc4de70f57c62fe155aaf729ab4a2765f2bdf9dea965655bb"
 dependencies = [
  "euclid",
  "hashbrown 0.16.1",
@@ -8160,8 +8177,9 @@ dependencies = [
 
 [[package]]
 name = "tiny-cache"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09d37996ad696bdaddd8d111c7d41ea535f80f9dbdf23f17df10387e2db2014b"
 dependencies = [
  "rustc-hash",
  "smallvec",
@@ -8169,8 +8187,9 @@ dependencies = [
 
 [[package]]
 name = "tiny-diff"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cdf3342203c1e41a5a04e71629e99abb548a077feb570290473e75e28a23960"
 dependencies = [
  "hashbrown 0.16.1",
  "rustc-hash",
@@ -8178,8 +8197,9 @@ dependencies = [
 
 [[package]]
 name = "tiny-notify"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec5285e73e180e8fc40ad3e7ea2f0269ee7b3546678ca23e2f9f3d2a4db50ba6"
 
 [[package]]
 name = "tiny-skia"
@@ -8360,8 +8380,9 @@ checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
 name = "torin"
-version = "0.5.0-rc.13"
-source = "git+https://github.com/marc2332/freya.git#0b131715ce162fcbda2879929e8601be0e34d97c"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7df0924fe98fb3afc38e072209a83222ec8f9e2b1aa5f145eb429b8ec7cd9448"
 dependencies = [
  "euclid",
  "hashbrown 0.16.1",

@@ -148,7 +148,6 @@ impl Component for InstanceListItem {
 					.height(Size::fill())
 					.cont()
 					.center()
-					.text_overflow(TextOverflow::Clip)
 					.overflow(Overflow::Clip)
 					.child(side),
 			)
@@ -158,7 +157,6 @@ impl Component for InstanceListItem {
 					.height(Size::fill())
 					.cont()
 					.center()
-					.text_overflow(TextOverflow::Clip)
 					.overflow(Overflow::Clip)
 					.child(loader),
 			)

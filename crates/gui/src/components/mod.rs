@@ -16,7 +16,7 @@ use freya::{
 	prelude::{
 		Border, BorderAlignment, BorderWidth, ChildrenExt, Color, Component, ContainerExt,
 		ContainerSizeExt, ContainerWithContentExt, Content, CornerRadius, Element, IntoElement,
-		Layer, Position, Shadow, Size, State, TextOverflow, WritableUtils, rect,
+		Layer, Position, Shadow, Size, State, TextOverflow, TextOverflowExt, WritableUtils, rect,
 	},
 	winit::window::CursorIcon,
 };
