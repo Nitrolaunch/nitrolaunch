@@ -245,6 +245,7 @@ pub enum ModalType {
 	Transfer(InstanceTransferMode, Option<String>),
 	Migrate,
 	Onboarding,
+	ImportPlugin,
 	CustomPopup(PtrEq<hooks::Popup>),
 }
 

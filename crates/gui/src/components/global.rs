@@ -8,7 +8,10 @@ use crate::{
 		instance::transfer::{InstanceTransferModal, InstanceTransferMode, MigrateModal},
 		pkg::{diffs::PackageDiffsModal, manual::ManualFilesModal},
 	},
-	ops::instance::{DeleteInstance, DeleteTemplate},
+	ops::{
+		instance::{DeleteInstance, DeleteTemplate},
+		task::Task,
+	},
 	pages::{config::ConfigPage, onboarding::OnboardingModal, settings::SettingsPage},
 	prelude::*,
 	routing::Page,
@@ -118,6 +121,18 @@ impl Component for Global {
 						BackEvent::InvalidateData => {
 							front_state2.write().invalidate(FrontChannel::Data);
 						}
+						BackEvent::OutputEndTask { task, success } => match task {
+							Task::InstallPlugin => {
+								if front_state2.read().modal() == Some(&ModalType::ImportPlugin)
+									&& success
+								{
+									front_state2.write().set_modal(Some(ModalType::Settings(
+										crate::pages::settings::Tab::Plugins,
+									)));
+								}
+							}
+							_ => {}
+						},
 						_ => {}
 					}
 				}
@@ -213,6 +228,9 @@ impl Component for Global {
 					}
 					.into_element(),
 				),
+				ModalType::ImportPlugin => {
+					Some(crate::components::plugin::ImportPluginModal.into_element())
+				}
 				_ => None,
 			},
 			None => None,

@@ -21,6 +21,7 @@ use crate::{
 		},
 	},
 	prelude::*,
+	state::ModalType,
 	util::{PtrEq, assets::get_loader_icon},
 };
 
@@ -30,6 +31,7 @@ pub struct PluginsPage;
 impl Component for PluginsPage {
 	fn render(&self) -> impl IntoElement {
 		let theme = use_theme();
+		let front_state = use_front_state();
 		let back_state = use_consume::<BackState>();
 		let local_plugins = use_query(Query::new((), FetchLocalPlugins::new(back_state.clone())));
 		let remote_plugins = use_query(Query::new((), FetchRemotePlugins::new(back_state.clone())));
@@ -82,7 +84,12 @@ impl Component for PluginsPage {
 			.width(Size::fill())
 			.cont()
 			.child(segment(location_selector, 1.0))
-			.child(segment(rect(), 1.0))
+			.child(segment(
+				icon_text_button("download", "Import ZIP", &theme).on_press(move |_| {
+					front_state.write().set_modal(Some(ModalType::ImportPlugin));
+				}),
+				1.0,
+			))
 			.child(segment(
 				label()
 					.width(Size::fill())

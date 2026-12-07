@@ -140,6 +140,8 @@ simple_mutation!(
 				.await
 				.context("Failed to install plugin")?;
 
+			back_state.invalidate_plugins().await;
+
 			Ok(())
 		};
 
@@ -155,6 +157,33 @@ simple_mutation!(
 	) -> impl Future<Output = ()>
 	{
 		self.back_state.invalidate_plugins()
+	}
+);
+
+#[rustfmt::skip]
+simple_mutation!(
+	name = ImportPlugin,
+	ok = (),
+	err = anyhow::Error,
+	keys = std::path::PathBuf,
+	fn run(&self, keys: &Self::Keys) -> impl Future<Output = Result<Self::Ok, Self::Err>> {
+		let back_state = self.back_state.clone();
+		let path = keys.clone();
+
+		let task = async move {
+			let mut o = back_state.output();
+			o.set_task(Task::InstallPlugin);
+
+			PluginManager::install_from_file(&path, &back_state.paths, &mut o)
+				.await
+				.context("Failed to import plugin")?;
+			back_state.invalidate_plugins().await;
+			Ok(())
+		};
+
+		self.back_state
+			.register_task(Task::InstallPlugin, tokio::spawn(task));
+		async move { Ok(()) }
 	}
 );
 

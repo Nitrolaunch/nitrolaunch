@@ -40,6 +40,7 @@ pub mod misc;
 pub mod nav;
 pub mod output_indicator;
 pub mod pkg;
+pub mod plugin;
 pub mod tag;
 
 pub const TOAST_TIP_LAYER: u8 = 3;
