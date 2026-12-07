@@ -467,7 +467,7 @@ async fn sync(mut state: State) -> anyhow::Result<Response<Full<Bytes>>> {
 	let instances = config
 		.instances
 		.iter()
-		.map(|(id, instance)| (id.to_string(), instance.config().clone()))
+		.map(|(id, instance)| (id.to_string(), instance.original_config().clone()))
 		.collect::<HashMap<_, _>>();
 	let templates = config
 		.templates
