@@ -164,13 +164,7 @@ impl RunningInstanceRegistry {
 			// Remove old stdio files
 			let is_alive = x.is_remote || is_process_alive(x.pid, &self.system, x.is_java);
 			if !is_alive {
-				let stdio_dir = self.internal_dir.join("stdio");
-				if let Some(stdin_file) = &x.stdin_file {
-					let _ = std::fs::remove_file(stdio_dir.join(stdin_file));
-				}
-				if let Some(stdout_file) = &x.stdout_file {
-					let _ = std::fs::remove_file(stdio_dir.join(stdout_file));
-				}
+				x.remove_stdio_files(&self.internal_dir);
 			}
 
 			is_alive
@@ -217,6 +211,7 @@ impl RunningInstanceRegistry {
 		});
 
 		if let Some(index) = index {
+			self.data.instances[index].remove_stdio_files(&self.internal_dir);
 			self.data.instances.remove(index);
 		}
 
@@ -299,6 +294,18 @@ pub struct RunningInstanceEntry {
 	/// Whether this instance is running remotely. pid and parent_pid may not be valid locally.
 	#[serde(default)]
 	pub is_remote: bool,
+}
+
+impl RunningInstanceEntry {
+	fn remove_stdio_files(&self, internal_dir: &PathBuf) {
+		let stdio_dir = internal_dir.join("stdio");
+		if let Some(stdin_file) = &self.stdin_file {
+			let _ = std::fs::remove_file(stdio_dir.join(stdin_file));
+		}
+		if let Some(stdout_file) = &self.stdout_file {
+			let _ = std::fs::remove_file(stdio_dir.join(stdout_file));
+		}
+	}
 }
 
 fn default_is_java() -> bool {
