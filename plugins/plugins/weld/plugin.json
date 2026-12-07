@@ -10,11 +10,11 @@
 	"install_message": "Python is required to run Weld. Please ensure it is installed.",
 	"hooks": {
 		"after_packages_installed": {
-			"executable": "./weld.pyz",
+			"executable": "${PLUGIN_DIR}/weld.pyz",
 			"priority": "last"
 		},
 		"update_world_files": {
-			"executable": "./weld.pyz",
+			"executable": "${PLUGIN_DIR}/weld.pyz",
 			"priority": "last"
 		},
 		"add_instance_config_controls": {
