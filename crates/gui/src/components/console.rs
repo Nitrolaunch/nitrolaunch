@@ -1,7 +1,10 @@
 use std::{rc::Rc, sync::Arc};
 
 use crate::{
-	components::input::{select::Selected, text::transparent_text_input},
+	components::input::{
+		select::Selected,
+		text::{TextInput, search_bar, transparent_text_input},
+	},
 	prelude::*,
 	util::PtrEq,
 };
@@ -21,14 +24,17 @@ impl<C: ConsoleImpl> Component for Console<C> {
 		let mut line_count = use_state::<usize>(|| 0);
 
 		let ty = use_state::<Option<MessageType>>(|| None);
+		let search = use_state(String::new);
 		let input = use_state(String::new);
 
 		use_side_effect({
 			move || {
 				let ty = ty.read().clone();
+				let search = search.read().clone();
 
 				if let Some(contents) = &*contents.read() {
-					let indexes = filtered_line_ranges(contents, ty.as_ref());
+					let indexes =
+						filtered_line_ranges(contents, ty.as_ref(), &search.to_uppercase());
 
 					let count = indexes.len();
 					line_indexes.set(indexes);
@@ -154,12 +160,14 @@ impl<C: ConsoleImpl> Component for Console<C> {
 				.map(|x| SelectOption::new(Some(x.clone()), x, Some("text"))),
 		);
 
+		let search = search_bar(TextInput::new(search), &theme);
+
 		let header = rect()
 			.width(Size::fill())
 			.height(Size::px(theme.input_height))
 			.cont()
 			.child(segment(ty_selector, 1.0))
-			.child(segment(rect(), 1.0))
+			.child(segment(search, 2.5))
 			.child(
 				segment(file_selector, 1.0)
 					.horizontal()
@@ -254,7 +262,11 @@ fn line_matches_ty(line: &str, ty: Option<&MessageType>, uppercase_buf: &mut Str
 	}
 }
 
-fn filtered_line_ranges(contents: &str, ty: Option<&MessageType>) -> Vec<(usize, usize)> {
+fn filtered_line_ranges(
+	contents: &str,
+	ty: Option<&MessageType>,
+	search: &str,
+) -> Vec<(usize, usize)> {
 	let mut starts = Vec::new();
 	starts.push(0);
 
@@ -270,7 +282,9 @@ fn filtered_line_ranges(contents: &str, ty: Option<&MessageType>) -> Vec<(usize,
 		let end = starts.get(i + 1).copied().unwrap_or(contents.len());
 		let line = contents.get(start..end).unwrap_or_default().trim_end();
 
-		if line_matches_ty(line, ty, &mut uppercase_buf) {
+		if (search.is_empty() || line.to_uppercase().contains(search))
+			&& line_matches_ty(line, ty, &mut uppercase_buf)
+		{
 			ranges.push((start, end));
 		}
 	}
@@ -305,7 +319,7 @@ mod tests {
 	#[test]
 	fn chat_filter_keeps_matching_lines_separate() {
 		let contents = "before\n[CHAT] first\nbetween\n[CHAT] second\nafter";
-		let ranges = filtered_line_ranges(contents, Some(&MessageType::Chat));
+		let ranges = filtered_line_ranges(contents, Some(&MessageType::Chat), "");
 		let lines = ranges
 			.into_iter()
 			.map(|(start, end)| contents[start..end].trim_end())
