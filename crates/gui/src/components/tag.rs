@@ -32,16 +32,6 @@ pub fn repo_tag(repo: &str, compact: bool, back_state: &BackState, theme: &Theme
 
 	let name = meta.name.as_deref().unwrap_or(repo);
 	let name = if compact { None } else { Some(name) };
-	let ico = meta
-		.icon
-		.as_deref()
-		.map(|x| {
-			SvgViewer::new(Bytes::from(x.as_bytes().to_vec()))
-				.width(Size::px(14.0))
-				.height(Size::px(14.0))
-				.into_element()
-		})
-		.unwrap_or(icon("box", 12.0).into_element());
 	let fg = meta
 		.text_color
 		.as_deref()
@@ -52,8 +42,21 @@ pub fn repo_tag(repo: &str, compact: bool, back_state: &BackState, theme: &Theme
 		.as_deref()
 		.and_then(Color::from_hex)
 		.unwrap_or(theme.fg2);
+	let ico = meta
+		.icon
+		.as_deref()
+		.map(|x| {
+			SvgViewer::new(Bytes::from(x.as_bytes().to_vec()))
+				.width(Size::px(14.0))
+				.height(Size::px(14.0))
+		})
+		.unwrap_or(icon("box", 12.0));
 
-	tag(Some(ico), name, fg, bg, bg, theme)
+	if compact {
+		rect().child(ico.color(bg))
+	} else {
+		tag(Some(ico.into_element()), name, fg, bg, bg, theme)
+	}
 }
 
 /// Tag for a loader
@@ -66,28 +69,14 @@ pub fn loader_tag(loader: &Loader, compact: bool, theme: &Theme) -> Rect {
 	let ico = get_loader_icon(loader)
 		.width(Size::px(14.0))
 		.height(Size::px(14.0));
-	let fg = if compact { theme.fg } else { theme.bg };
+	let fg = theme.fg;
 	let bg = if compact {
 		Color::TRANSPARENT
 	} else {
-		get_loader_color(loader, theme)
+		theme.item
 	};
 
 	tag(Some(ico), name.as_deref(), fg, bg, bg, theme)
-}
-
-fn get_loader_color(loader: &Loader, theme: &Theme) -> Color {
-	match loader {
-		Loader::Fabric => Color::from_hex("#d4c9af").unwrap(),
-		Loader::Quilt => Color::from_hex("#dc29dd").unwrap(),
-		Loader::Forge => Color::from_hex("#505c74").unwrap(),
-		Loader::NeoForged => Color::from_hex("#d6732f").unwrap(),
-		Loader::Sponge => Color::from_hex("#f8ce0f").unwrap(),
-		Loader::SpongeForge => Color::from_hex("#f8ce0f").unwrap(),
-		Loader::Paper => Color::from_hex("#fbfbfb").unwrap(),
-		Loader::Folia => Color::from_hex("#ff6576").unwrap(),
-		_ => theme.fg2,
-	}
 }
 
 /// Tag element
