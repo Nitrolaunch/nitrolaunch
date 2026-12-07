@@ -73,6 +73,16 @@ impl Component for InstanceConsole {
 			}
 		});
 
+		// Clear the console when the selected log changes
+		let selected_log2 = selected_log.clone();
+		let mut total_content2 = total_content.clone();
+		let mut byte_count2 = byte_count.clone();
+		use_side_effect(move || {
+			let _ = selected_log2.read();
+			total_content2.set(None);
+			byte_count2.set(0);
+		});
+
 		let logs = logs.read().state().ok().cloned().unwrap_or_default();
 
 		let id = self.id.clone();
