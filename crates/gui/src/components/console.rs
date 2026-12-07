@@ -236,12 +236,121 @@ fn format_line(line: &str, theme: &Theme) -> Element {
 				.font_weight(FontWeight::BOLD),
 		)
 		.child(
-			label()
-				.text(right.to_string())
+			paragraph()
+				.spans_iter(format_section_codes(right, theme.fg3).into_iter())
 				.max_lines(1)
-				.color(theme.fg3),
+				.width(Size::flex(1.0))
+				.height(Size::px(24.0)),
 		)
 		.into_element()
+}
+
+#[derive(Clone, Copy)]
+struct SectionStyle {
+	color: Color,
+	bold: bool,
+	italic: bool,
+	underline: bool,
+	strikethrough: bool,
+}
+
+impl SectionStyle {
+	fn new(color: Color) -> Self {
+		Self {
+			color,
+			bold: false,
+			italic: false,
+			underline: false,
+			strikethrough: false,
+		}
+	}
+
+	fn span(self, text: String) -> Span<'static> {
+		let mut span = Span::new(text).color(self.color);
+		if self.bold {
+			span = span.font_weight(FontWeight::BOLD);
+		}
+		if self.italic {
+			span = span.font_slant(FontSlant::Italic);
+		}
+		if self.underline {
+			span = span.text_decoration(TextDecoration::Underline);
+		} else if self.strikethrough {
+			span = span.text_decoration(TextDecoration::LineThrough);
+		}
+		span
+	}
+}
+
+fn format_section_codes(text: &str, base_color: Color) -> Vec<Span<'static>> {
+	let mut spans = Vec::new();
+	let mut style = SectionStyle::new(base_color);
+	let mut content = String::new();
+	let mut chars = text.chars();
+
+	while let Some(character) = chars.next() {
+		if character != '§' {
+			content.push(character);
+			continue;
+		}
+
+		let Some(code) = chars.next() else {
+			content.push(character);
+			break;
+		};
+		let Some(new_style) = section_style(code, style, base_color) else {
+			content.push(character);
+			content.push(code);
+			continue;
+		};
+
+		if !content.is_empty() {
+			spans.push(style.span(std::mem::take(&mut content)));
+		}
+		style = new_style;
+	}
+
+	if !content.is_empty() {
+		spans.push(style.span(content));
+	}
+	spans
+}
+
+fn section_style(code: char, current: SectionStyle, base_color: Color) -> Option<SectionStyle> {
+	let color = match code.to_ascii_lowercase() {
+		'0' => Some((0, 0, 0)),
+		'1' => Some((0, 0, 170)),
+		'2' => Some((0, 170, 0)),
+		'3' => Some((0, 170, 170)),
+		'4' => Some((170, 0, 0)),
+		'5' => Some((170, 0, 170)),
+		'6' => Some((255, 170, 0)),
+		'7' => Some((170, 170, 170)),
+		'8' => Some((85, 85, 85)),
+		'9' => Some((85, 85, 255)),
+		'a' => Some((85, 255, 85)),
+		'b' => Some((85, 255, 255)),
+		'c' => Some((255, 85, 85)),
+		'd' => Some((255, 85, 255)),
+		'e' => Some((255, 255, 85)),
+		'f' => Some((255, 255, 255)),
+		_ => None,
+	};
+	if let Some(color) = color {
+		return Some(SectionStyle::new(color.into()));
+	}
+
+	let mut style = current;
+	match code.to_ascii_lowercase() {
+		'k' => {} // Obfuscated text has no equivalent in the GUI renderer.
+		'l' => style.bold = true,
+		'm' => style.strikethrough = true,
+		'n' => style.underline = true,
+		'o' => style.italic = true,
+		'r' => style = SectionStyle::new(base_color),
+		_ => return None,
+	}
+	Some(style)
 }
 
 pub trait ConsoleImpl: PartialEq + Clone + 'static {
@@ -339,7 +448,7 @@ fn line_type(line: &str, uppercase_buf: &mut String) -> Option<MessageType> {
 
 #[cfg(test)]
 mod tests {
-	use super::{MessageType, filtered_line_ranges};
+	use super::{Color, FontWeight, MessageType, filtered_line_ranges, format_section_codes};
 
 	#[test]
 	fn chat_filter_keeps_matching_lines_separate() {
@@ -351,5 +460,29 @@ mod tests {
 			.collect::<Vec<_>>();
 
 		assert_eq!(lines, ["[CHAT] first", "[CHAT] second"]);
+	}
+
+	#[test]
+	fn section_format_codes_are_removed_and_style_the_following_text() {
+		let spans = format_section_codes("plain §cerror §lbold§r reset", Color::WHITE);
+		let text = spans
+			.iter()
+			.map(|span| span.text.as_ref())
+			.collect::<String>();
+
+		assert_eq!(text, "plain error bold reset");
+		assert!(spans.iter().any(|span| span.text == "bold"
+			&& span.text_style_data.font_weight == Some(FontWeight::BOLD)));
+	}
+
+	#[test]
+	fn unknown_section_codes_remain_visible() {
+		let spans = format_section_codes("literal §x", Color::WHITE);
+		let text = spans
+			.iter()
+			.map(|span| span.text.as_ref())
+			.collect::<String>();
+
+		assert_eq!(text, "literal §x");
 	}
 }
