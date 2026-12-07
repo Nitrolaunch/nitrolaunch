@@ -26,7 +26,12 @@ impl<C: ConsoleImpl> Component for Console<C> {
 		let ty = use_state::<Option<MessageType>>(|| None);
 		let search = use_state(String::new);
 		let input = use_state(String::new);
+		let mut auto_scroll = use_state(|| true);
 
+		let scroll_controller = use_scroll_controller(|| ScrollConfig::default());
+
+		let mut scroll_controller2 = scroll_controller.clone();
+		let console = self.console.clone();
 		use_side_effect({
 			move || {
 				let ty = ty.read().clone();
@@ -39,6 +44,11 @@ impl<C: ConsoleImpl> Component for Console<C> {
 					let count = indexes.len();
 					line_indexes.set(indexes);
 					line_count.set(count);
+
+					// Autoscroll
+					if console.get_log_file().is_none() && *auto_scroll.read() {
+						scroll_controller2.scroll_to(ScrollPosition::End, Direction::Vertical);
+					}
 				} else {
 					line_indexes.set(Vec::new());
 					line_count.set(0);
@@ -50,16 +60,20 @@ impl<C: ConsoleImpl> Component for Console<C> {
 		let contents = match self.console.contents() {
 			Some(contents) => {
 				let indexes = line_indexes;
-				VirtualScrollView::new_with_data(PtrEq(contents.clone()), move |item, contents| {
-					let indexes_read = indexes.read();
-					let line = if let Some((start, end)) = indexes_read.get(item.index) {
-						contents.0.get(*start..*end).unwrap_or_default().trim_end()
-					} else {
-						""
-					};
+				VirtualScrollView::new_with_data_controlled(
+					PtrEq(contents.clone()),
+					move |item, contents| {
+						let indexes_read = indexes.read();
+						let line = if let Some((start, end)) = indexes_read.get(item.index) {
+							contents.0.get(*start..*end).unwrap_or_default().trim_end()
+						} else {
+							""
+						};
 
-					format_line(line, &theme2)
-				})
+						format_line(line, &theme2)
+					},
+					scroll_controller,
+				)
 				.width(Size::fill())
 				.height(Size::flex(1.0))
 				.item_size(24.0)
@@ -152,7 +166,7 @@ impl<C: ConsoleImpl> Component for Console<C> {
 			}),
 		)
 		.header_width(Size::auto())
-		.options_width(180.0)
+		.options_width(240.0)
 		.child(SelectOption::new(None, "Current Output", Some("text")))
 		.children(
 			self.console
@@ -162,17 +176,28 @@ impl<C: ConsoleImpl> Component for Console<C> {
 
 		let search = search_bar(TextInput::new(search), &theme);
 
+		let (text, icon) = if *auto_scroll.read() {
+			("Auto-Scroll", "check")
+		} else {
+			("Scroll To Bottom", "arrow_down")
+		};
+		let auto_scroll_button = icon_text_button(icon, text, &theme)
+			.width(Size::fill())
+			.maybe(*auto_scroll.peek(), |this| this.active(&theme))
+			.on_press(move |_| {
+				auto_scroll.toggle();
+			});
+
 		let header = rect()
 			.width(Size::fill())
 			.height(Size::px(theme.input_height))
 			.cont()
 			.child(segment(ty_selector, 1.0))
 			.child(segment(search, 2.5))
-			.child(
-				segment(file_selector, 1.0)
-					.horizontal()
-					.main_align(Alignment::End),
-			);
+			.child(file_selector)
+			.maybe(self.console.get_log_file().is_none(), |this| {
+				this.child(rect().child(auto_scroll_button).width(Size::px(150.0)))
+			});
 
 		rect()
 			.expanded()
