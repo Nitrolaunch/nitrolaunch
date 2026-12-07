@@ -209,15 +209,24 @@ fn format_line(line: &str, theme: &Theme) -> Element {
 	} else if let Some((left, right)) = line.split_once("INFO") {
 		(left, "INFO", right, theme.fg)
 	} else {
-		return clip_text(line).height(Size::px(24.0)).into_element();
+		return clip_text(line)
+			.height(Size::px(24.0))
+			.font_family("RobotoMono")
+			.into_element();
 	};
 
 	rect()
 		.width(Size::fill())
 		.height(Size::px(24.0))
 		.horizontal()
+		.font_family("RobotoMono")
 		.child(label().text(left.to_string()).max_lines(1))
-		.child(label().text(ty).color(ty_color))
+		.child(
+			label()
+				.text(ty)
+				.color(ty_color)
+				.font_weight(FontWeight::BOLD),
+		)
 		.child(
 			label()
 				.text(right.to_string())

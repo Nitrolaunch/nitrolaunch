@@ -85,7 +85,16 @@ fn main() {
 		.with_size(1400.0, 900.0)
 		.with_title("Nitrolaunch")
 		.with_app_id("Nitrolaunch");
-	let config = LaunchConfig::new().with_window(window);
+	let config = LaunchConfig::new()
+		.with_window(window)
+		.with_font(
+			"Rubik",
+			Bytes::from_static(include_bytes!("assets/Rubik.ttf")),
+		)
+		.with_font(
+			"RobotoMono",
+			Bytes::from_static(include_bytes!("assets/RobotoMono.ttf")),
+		);
 	#[cfg(feature = "profiler")]
 	let config = config
 		.with_plugin(freya::performance::PerformanceOverlayPlugin::default().with_visible(true));
