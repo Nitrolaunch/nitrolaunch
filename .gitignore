@@ -9,6 +9,7 @@
 /docs/.retype
 /docs/retype.manifest
 /docs/.obsidian
+AGENTS.md
 
 # Releasing
 /release
