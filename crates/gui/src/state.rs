@@ -43,7 +43,7 @@ use crate::{
 	pages::{config::ConfiguredItem, settings},
 	routing::{Navigator, Page},
 	secrets::get_ms_client_id,
-	theme::{THEME_FONT, Theme},
+	theme::{THEME_FONT, THEME_MONO_FONT, Theme},
 	util::{PtrEq, Shared},
 };
 
@@ -125,6 +125,11 @@ impl FrontState {
 		if let Some(font) = &theme.font_family {
 			if let Ok(font) = std::fs::read(font) {
 				Platform::get().load_font(THEME_FONT, font);
+			}
+		}
+		if let Some(font) = &theme.mono_font_family {
+			if let Ok(font) = std::fs::read(font) {
+				Platform::get().load_font(THEME_MONO_FONT, font);
 			}
 		}
 

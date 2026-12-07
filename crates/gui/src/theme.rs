@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::state::{FrontChannel, use_front_state};
 
 pub static THEME_FONT: &str = "theme-font";
+pub static THEME_MONO_FONT: &str = "theme-mono-font";
+pub static DEFAULT_MONO_FONT: &str = "RobotoMono";
 
 /// Theme for the app
 #[allow(dead_code)]
@@ -89,6 +91,8 @@ pub struct Theme {
 	pub input_height: f32,
 	/// Path to font family data file, ttf or otf
 	pub font_family: Option<String>,
+	/// Path to monospace font family data file, ttf or otf
+	pub mono_font_family: Option<String>,
 	/// Path to background image file, png or jpg
 	pub background_image: Option<String>,
 	/// Blur amount for background image
@@ -105,6 +109,14 @@ impl Theme {
 			width: self.border.into(),
 			fill: color.into(),
 			alignment: BorderAlignment::Inner,
+		}
+	}
+
+	pub fn mono_font(&self) -> &'static str {
+		if self.mono_font_family.is_some() {
+			THEME_MONO_FONT
+		} else {
+			DEFAULT_MONO_FONT
 		}
 	}
 }
@@ -162,6 +174,7 @@ pub struct ThemeDeser {
 	pub round2: Option<f32>,
 	pub input_height: Option<f32>,
 	pub font_family: Option<String>,
+	pub mono_font_family: Option<String>,
 	pub background_image: Option<String>,
 	pub background_image_blur: f32,
 }
@@ -215,6 +228,7 @@ impl ThemeDeser {
 			round2: Some(12.0),
 			input_height: Some(32.0),
 			font_family: None,
+			mono_font_family: None,
 			background_image: None,
 			background_image_blur: 24.0,
 		}
@@ -268,6 +282,7 @@ impl ThemeDeser {
 			round2: Some(12.0),
 			input_height: Some(32.0),
 			font_family: None,
+			mono_font_family: None,
 			background_image: None,
 			background_image_blur: 24.0,
 		}
@@ -328,9 +343,29 @@ impl From<ThemeDeser> for Theme {
 			round2: value.round2.unwrap_or(12.0),
 			input_height: value.input_height.unwrap_or(32.0),
 			font_family: value.font_family,
+			mono_font_family: value.mono_font_family,
 			background_image: value.background_image,
 			background_image_blur: value.background_image_blur,
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{Theme, ThemeDeser};
+
+	#[test]
+	fn mono_font_family_can_be_overridden() {
+		let default_theme: Theme = ThemeDeser::dark().into();
+		assert_eq!(default_theme.mono_font_family, None);
+
+		let theme: ThemeDeser =
+			serde_json::from_str(r#"{"mono_font_family":"/fonts/custom-mono.ttf"}"#).unwrap();
+		let theme: Theme = theme.into();
+		assert_eq!(
+			theme.mono_font_family.as_deref(),
+			Some("/fonts/custom-mono.ttf")
+		);
 	}
 }
 

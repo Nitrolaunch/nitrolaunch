@@ -219,7 +219,7 @@ fn format_line(line: &str, theme: &Theme) -> Element {
 	} else {
 		return clip_text(line)
 			.height(Size::px(24.0))
-			.font_family("RobotoMono")
+			.font_family(theme.mono_font())
 			.into_element();
 	};
 
@@ -227,7 +227,7 @@ fn format_line(line: &str, theme: &Theme) -> Element {
 		.width(Size::fill())
 		.height(Size::px(24.0))
 		.horizontal()
-		.font_family("RobotoMono")
+		.font_family(theme.mono_font())
 		.child(label().text(left.to_string()).max_lines(1))
 		.child(
 			label()
