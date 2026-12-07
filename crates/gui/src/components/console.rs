@@ -17,7 +17,7 @@ impl<C: ConsoleImpl> Component for Console<C> {
 
 		// Used for reactivity
 		let contents = use_reactive(&self.console.contents());
-		let mut line_indexes = use_state::<Vec<usize>>(Vec::new);
+		let mut line_indexes = use_state::<Vec<(usize, usize)>>(Vec::new);
 		let mut line_count = use_state::<usize>(|| 0);
 
 		let ty = use_state::<Option<MessageType>>(|| None);
@@ -28,25 +28,7 @@ impl<C: ConsoleImpl> Component for Console<C> {
 				let ty = ty.read().clone();
 
 				if let Some(contents) = &*contents.read() {
-					let mut all_indexes = Vec::new();
-					all_indexes.push(0);
-
-					for (i, ch) in contents.char_indices() {
-						if ch == '\n' {
-							all_indexes.push(i + 1);
-						}
-					}
-
-					let mut indexes = Vec::new();
-					let mut uppercase_buf = String::new();
-					for (i, start) in all_indexes.iter().copied().enumerate() {
-						let end = all_indexes.get(i + 1).copied().unwrap_or(contents.len());
-						let line = contents.get(start..end).unwrap_or_default().trim_end();
-
-						if line_matches_ty(line, ty.as_ref(), &mut uppercase_buf) {
-							indexes.push(start);
-						}
-					}
+					let indexes = filtered_line_ranges(contents, ty.as_ref());
 
 					let count = indexes.len();
 					line_indexes.set(indexes);
@@ -64,15 +46,8 @@ impl<C: ConsoleImpl> Component for Console<C> {
 				let indexes = line_indexes;
 				VirtualScrollView::new_with_data(PtrEq(contents.clone()), move |item, contents| {
 					let indexes_read = indexes.read();
-					let line = if item.index < indexes_read.len() {
-						let start = indexes_read[item.index];
-						let end = if item.index + 1 < indexes_read.len() {
-							indexes_read[item.index + 1]
-						} else {
-							contents.0.len()
-						};
-
-						contents.0.get(start..end).unwrap_or_default().trim_end()
+					let line = if let Some((start, end)) = indexes_read.get(item.index) {
+						contents.0.get(*start..*end).unwrap_or_default().trim_end()
 					} else {
 						""
 					};
@@ -279,6 +254,30 @@ fn line_matches_ty(line: &str, ty: Option<&MessageType>, uppercase_buf: &mut Str
 	}
 }
 
+fn filtered_line_ranges(contents: &str, ty: Option<&MessageType>) -> Vec<(usize, usize)> {
+	let mut starts = Vec::new();
+	starts.push(0);
+
+	for (i, ch) in contents.char_indices() {
+		if ch == '\n' {
+			starts.push(i + 1);
+		}
+	}
+
+	let mut ranges = Vec::new();
+	let mut uppercase_buf = String::new();
+	for (i, start) in starts.iter().copied().enumerate() {
+		let end = starts.get(i + 1).copied().unwrap_or(contents.len());
+		let line = contents.get(start..end).unwrap_or_default().trim_end();
+
+		if line_matches_ty(line, ty, &mut uppercase_buf) {
+			ranges.push((start, end));
+		}
+	}
+
+	ranges
+}
+
 fn line_type(line: &str, uppercase_buf: &mut String) -> Option<MessageType> {
 	uppercase_buf.clear();
 	if line.len() > 32 {
@@ -296,5 +295,22 @@ fn line_type(line: &str, uppercase_buf: &mut String) -> Option<MessageType> {
 		Some(MessageType::Info)
 	} else {
 		None
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{MessageType, filtered_line_ranges};
+
+	#[test]
+	fn chat_filter_keeps_matching_lines_separate() {
+		let contents = "before\n[CHAT] first\nbetween\n[CHAT] second\nafter";
+		let ranges = filtered_line_ranges(contents, Some(&MessageType::Chat));
+		let lines = ranges
+			.into_iter()
+			.map(|(start, end)| contents[start..end].trim_end())
+			.collect::<Vec<_>>();
+
+		assert_eq!(lines, ["[CHAT] first", "[CHAT] second"]);
 	}
 }
