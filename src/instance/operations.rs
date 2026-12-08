@@ -253,6 +253,7 @@ impl Instance {
 	pub async fn send_input(
 		&self,
 		input: &str,
+		account: Option<&str>,
 		paths: &Paths,
 		plugins: &PluginManager,
 		o: &mut impl NitroOutput,
@@ -264,6 +265,7 @@ impl Instance {
 				id: self.id.to_string(),
 				config: self.config.clone(),
 				input: input.to_string(),
+				account: account.map(|x| x.to_string()),
 			};
 			if let Some(result) = plugins
 				.call_hook_on_plugin(SendInstanceInput, source_plugin, &arg, paths, o)
@@ -273,7 +275,7 @@ impl Instance {
 			}
 		} else {
 			let registry = RunningInstanceRegistry::open(paths)?;
-			if let Some(instance) = registry.get_instance(&self.id, None) {
+			if let Some(instance) = registry.get_instance(&self.id, account) {
 				if let Some(stdin_file) = &instance.stdin_file {
 					let path = paths.internal.join("stdio").join(stdin_file);
 					if path.exists() {

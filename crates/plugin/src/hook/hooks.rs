@@ -1406,6 +1406,9 @@ pub struct SendInstanceInputArg {
 	pub config: InstanceConfig,
 	/// The input to send to the instance
 	pub input: String,
+	/// The account that launched the instance
+	#[serde(default)]
+	pub account: Option<String>,
 }
 
 def_hook!(

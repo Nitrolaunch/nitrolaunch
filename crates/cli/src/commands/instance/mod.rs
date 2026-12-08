@@ -27,6 +27,7 @@ use nitrolaunch::instance::launch::LaunchSettings;
 use nitrolaunch::shared::lang::translate::TranslationKey;
 use nitrolaunch::shared::{Side, UpdateDepth, output::NitroOutput};
 use reqwest::Client;
+use tokio::io::{AsyncBufReadExt, BufReader};
 
 use super::CmdData;
 use crate::commands::call_plugin_subcommand;
@@ -188,6 +189,14 @@ pub enum InstanceSubcommand {
 		/// The instance to print the directory of
 		instance: Option<String>,
 	},
+	#[command(about = "Pipe stdin into a running instance")]
+	Pipe {
+		/// The instance to pipe into
+		instance: Option<String>,
+		/// The account that launched the instance
+		#[arg(short, long)]
+		account: Option<String>,
+	},
 	#[clap(external_subcommand)]
 	External(Vec<String>),
 }
@@ -238,6 +247,7 @@ pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::
 		InstanceSubcommand::Status { interactive, local } => status(data, interactive, local).await,
 		InstanceSubcommand::Kill { instance, account } => kill(&mut data, instance, account).await,
 		InstanceSubcommand::Monitor {} => monitor::run(data).await,
+		InstanceSubcommand::Pipe { instance, account } => pipe(&mut data, instance, account).await,
 		InstanceSubcommand::External(args) => {
 			call_plugin_subcommand(args, Some("instance"), &mut data).await
 		}
@@ -267,6 +277,7 @@ async fn list(data: &mut CmdData<'_>, raw: bool, side: Option<Side>) -> anyhow::
 
 	Ok(())
 }
+
 
 async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> {
 	data.ensure_config(true).await?;
@@ -1023,6 +1034,62 @@ async fn kill(
 
 	data.output
 		.display(MessageContents::Success("Instance killed".into()));
+
+	Ok(())
+}
+
+async fn pipe(
+	data: &mut CmdData<'_>,
+	instance: Option<String>,
+	account: Option<String>,
+) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let config = data.config.get();
+
+	let instance = pick_instance(instance, config)?;
+	let instance = config
+		.instances
+		.get(&instance)
+		.context("Instance does not exist")?;
+
+	let registry = RunningInstanceRegistry::open(&data.paths)
+		.context("Failed to open the running instance registry")?;
+	registry
+		.get_instance(instance.id(), account.as_deref())
+		.with_context(|| {
+			if let Some(account) = &account {
+				format!(
+					"Instance '{}' is not running with account '{}'",
+					instance.id(),
+					account
+				)
+			} else {
+				format!("Instance '{}' is not running", instance.id())
+			}
+		})?;
+
+	let mut stdin = BufReader::new(tokio::io::stdin());
+	let mut line = String::new();
+	loop {
+		line.clear();
+		let read = stdin
+			.read_line(&mut line)
+			.await
+			.context("Failed to read from stdin")?;
+		if read == 0 {
+			break;
+		}
+		instance
+			.send_input(
+				&line,
+				account.as_deref(),
+				&data.paths,
+				&config.plugins,
+				data.output,
+			)
+			.await
+			.context("Failed to pipe input to instance")?;
+	}
 
 	Ok(())
 }

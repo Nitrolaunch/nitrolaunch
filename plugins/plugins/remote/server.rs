@@ -813,7 +813,7 @@ async fn send_instance_input(
 		.get(&InstanceID::from(id))
 		.context("Instance does not exist")?;
 	instance
-		.send_input(input, &state.paths, &state.plugins, &mut state.o)
+		.send_input(input, None, &state.paths, &state.plugins, &mut state.o)
 		.await?;
 
 	Response::builder()

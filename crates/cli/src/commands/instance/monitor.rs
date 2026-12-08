@@ -688,7 +688,7 @@ async fn output_worker(
 					}
 					Task::SendInput { instance_id, input } => {
 						if let Some(instance) = config.instances.get(&instance_id) {
-							let _ = instance.send_input(&input, &paths, &config.plugins, &mut NoOp).await;
+							let _ = instance.send_input(&input, None, &paths, &config.plugins, &mut NoOp).await;
 						}
 					}
 				}

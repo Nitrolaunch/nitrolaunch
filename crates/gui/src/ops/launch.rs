@@ -231,7 +231,13 @@ simple_mutation!(
 				.get(&InstanceID::from(id.clone()))
 				.context("Instance does not exist")?;
 			instance
-				.send_input(&input, &back_state.paths, &back_state.plugins, &mut output)
+				.send_input(
+					&input,
+					None,
+					&back_state.paths,
+					&back_state.plugins,
+					&mut output,
+				)
 				.await
 		}
 	}
