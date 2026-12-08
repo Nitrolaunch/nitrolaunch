@@ -187,8 +187,6 @@ fn main() -> anyhow::Result<()> {
 				None
 			};
 
-			instances.insert(id.clone(), config);
-
 			// Packages
 			let mut inst_packages = Vec::new();
 
@@ -231,6 +229,8 @@ fn main() -> anyhow::Result<()> {
 					.packages
 					.push(PackageConfigDeser::Basic(req.to_string()));
 			}
+
+			instances.insert(id.clone(), config);
 		}
 
 		Ok(MigrateInstancesResult {

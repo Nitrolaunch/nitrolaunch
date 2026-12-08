@@ -23,6 +23,7 @@ use nitrolaunch::config::{Config, is_first_run};
 use nitrolaunch::config_crate::ConfigDeser;
 use nitrolaunch::core::QuickPlayType;
 use nitrolaunch::instance::transfer::{load_formats, migrate_instances};
+use nitrolaunch::io::lock::Lockfile;
 use nitrolaunch::io::paths::Paths;
 use nitrolaunch::plugin::PluginManager;
 use nitrolaunch::plugin_crate::hook::hooks::{
@@ -430,11 +431,14 @@ async fn migrate(
 		instances
 	};
 
+	let mut lock = Lockfile::open(&data.paths)?;
+
 	let new_configs = migrate_instances(
 		format,
 		Some(instances).filter(|x| !x.is_empty()),
 		!copy,
 		&formats,
+		&mut lock,
 		&config.plugins,
 		&data.paths,
 		data.output,

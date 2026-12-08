@@ -343,7 +343,10 @@ async fn handle_inner(
 			return Ok(response);
 		}
 		let id = path.trim_start_matches("/instances/").to_string();
-		match delete_instance(state, &id).await {
+		let mut split = id.split("?");
+		let id = split.next().unwrap_or_default();
+		let unlink = split.next().map(|x| x == "unlink=true").unwrap_or(false);
+		match delete_instance(state, &id, unlink).await {
 			Ok(response) => Ok(response),
 			Err(e) => {
 				o.display(MessageContents::Error(format!("{e:?}")));
@@ -749,14 +752,18 @@ async fn configure_base_template(
 		.context("Failed to build response")
 }
 
-async fn delete_instance(mut state: State, id: &str) -> anyhow::Result<Response<Full<Bytes>>> {
+async fn delete_instance(
+	mut state: State,
+	id: &str,
+	unlink: bool,
+) -> anyhow::Result<Response<Full<Bytes>>> {
 	let config = state.config().await?;
 	let instance = config
 		.instances
 		.get(&InstanceID::from(id))
 		.context("Instance does not exist")?;
 	instance
-		.delete(&state.paths, &state.plugins, &mut state.o)
+		.delete(unlink, &state.paths, &state.plugins, &mut state.o)
 		.await?;
 
 	Response::builder()

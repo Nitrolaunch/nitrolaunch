@@ -9,7 +9,6 @@ use nitro_shared::{
 	UpdateDepth,
 	loaders::Loader,
 	output::{MessageContents, NitroOutput},
-	versions::VersionPattern,
 };
 use nitrolaunch::config_crate::instance::LaunchMode;
 
@@ -57,7 +56,8 @@ fn main() -> anyhow::Result<()> {
 
 				let versions =
 					neoforge::get_compatible_versions(&versions, &arg.version_info.version);
-				let version = arg.desired_loader_version.get_match(versions).context(
+				let versions: Vec<_> = versions.into_iter().cloned().collect();
+				let version = arg.desired_loader_version.get_match(&versions).context(
 					"Could not find NeoForge version compatible with this Minecraft version",
 				)?;
 
@@ -71,7 +71,7 @@ fn main() -> anyhow::Result<()> {
 						&arg.version_info,
 						side,
 						mode,
-						version,
+						&version,
 						&PathBuf::from(arg.jvm_path),
 						ctx.get_output(),
 					))

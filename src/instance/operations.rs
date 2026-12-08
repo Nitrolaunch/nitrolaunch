@@ -15,8 +15,8 @@ use nitro_instance::files::{
 };
 use nitro_plugin::hook::hooks::{
 	DeleteInstance, DeleteInstanceArg, GetInstanceOutput, GetInstanceOutputArg,
-	GetInstanceOutputResult, KillInstance, KillInstanceArg, SaveInstanceConfigArg,
-	SendInstanceInput, SendInstanceInputArg,
+	GetInstanceOutputResult, KillInstance, KillInstanceArg, SendInstanceInput,
+	SendInstanceInputArg,
 };
 use nitro_shared::{
 	Side,

@@ -107,6 +107,7 @@ simple_mutation!(
 			o.set_task(Task::MigrateInstances);
 
 			let formats = load_formats(&back_state.plugins, &back_state.paths, &mut o).await?;
+			let mut lock = Lockfile::open(&back_state.paths)?;
 
 			let instances = Some(instances).filter(|x| !x.is_empty());
 			let new_instances = migrate_instances(
@@ -114,6 +115,7 @@ simple_mutation!(
 				instances,
 				link,
 				&formats,
+				&mut lock,
 				&back_state.plugins,
 				&back_state.paths,
 				&mut o,

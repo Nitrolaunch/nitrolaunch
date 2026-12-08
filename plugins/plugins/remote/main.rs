@@ -269,7 +269,7 @@ fn main() -> anyhow::Result<()> {
 
 		let runtime = Runtime::new()?;
 		runtime
-			.block_on(client.delete_instance(&dir, &instance_id))
+			.block_on(client.delete_instance(&dir, &instance_id, arg.unlink))
 			.context("Failed to delete instance on remote")?;
 
 		Ok(())

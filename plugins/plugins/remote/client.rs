@@ -231,9 +231,14 @@ impl RemoteClient {
 	}
 
 	/// Deletes an instance on the remote server
-	pub async fn delete_instance(&self, dir: &Path, id: &str) -> anyhow::Result<()> {
+	pub async fn delete_instance(&self, dir: &Path, id: &str, unlink: bool) -> anyhow::Result<()> {
 		let client = self.client().await?;
-		delete(&format!("instances/{id}"), &self.settings, &client).await?;
+		delete(
+			&format!("instances/{id}?unlink={unlink}"),
+			&self.settings,
+			&client,
+		)
+		.await?;
 
 		// Update cache
 		let remote_dir = get_remote_data_dir(dir, &self.settings.id);
