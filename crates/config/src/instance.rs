@@ -166,6 +166,11 @@ impl InstanceConfig {
 			}
 		}
 	}
+
+	/// Checks if this instance has a custom directory
+	pub fn has_custom_dir(&self) -> bool {
+		self.dir.as_ref().is_some_and(|x| x != "none")
+	}
 }
 
 /// Different representations for JVM / game arguments

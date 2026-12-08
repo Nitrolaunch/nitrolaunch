@@ -278,7 +278,6 @@ async fn list(data: &mut CmdData<'_>, raw: bool, side: Option<Side>) -> anyhow::
 	Ok(())
 }
 
-
 async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> {
 	data.ensure_config(true).await?;
 	let config = data.config.get_mut();
@@ -790,8 +789,19 @@ async fn delete(data: &mut CmdData<'_>, id: Option<String>, unlink: bool) -> any
 		.get_mut(&id)
 		.with_context(|| format!("Unknown instance '{id}'"))?;
 
+	let is_migrated_linked = instance.config().imported && instance.config().has_custom_dir();
+	if is_migrated_linked && !unlink {
+		cprintln!(
+			"<y>This instance was migrated from another launcher and is still linked to its original directory."
+		);
+		cprintln!(
+			"<y>Deleting it will remove your files from the original directory. If you just want to remove it from Nitrolaunch, use the --unlink flag."
+		);
+		return Ok(());
+	}
+
 	let prompt = if unlink {
-		"Are you SURE you want to unlink this instance? This will remove it from Nitrolaunch, but leave the files untouched! (y/n)"
+		"Are you SURE you want to unlink this instance? This will remove it from Nitrolaunch, but leave the files untouched. (y/n)"
 	} else {
 		"Are you SURE you want to delete this instance? This will remove world saves as well! (y/n)"
 	};

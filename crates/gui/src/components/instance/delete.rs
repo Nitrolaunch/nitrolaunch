@@ -3,7 +3,7 @@ use crate::{
 		dialog::modal::{Modal, ModalButton},
 		misc::status_panel,
 	},
-	ops::instance::DeleteInstance,
+	ops::instance::{DeleteInstance, FetchInstanceConfig},
 	prelude::*,
 	routing::Page,
 };
@@ -18,6 +18,11 @@ impl Component for DeleteInstanceModal {
 		let theme = use_theme();
 		let front_state = use_front_state();
 		let back_state = use_consume::<BackState>();
+
+		let instance_config = use_query(FetchInstanceConfig::new(
+			self.id.clone(),
+			back_state.clone(),
+		));
 		let delete_instance_mutation = use_mutation(Mutation::new(
 			DeleteInstance::new(back_state.clone()).toast(
 				&back_state,
@@ -25,6 +30,16 @@ impl Component for DeleteInstanceModal {
 				"Failed to delete instance",
 			),
 		));
+
+		let mut is_migrated_linked = false;
+		if let Some(instance_config) = instance_config.read().ok() {
+			if let Ok(instance_config) = &*instance_config {
+				if let Some(instance_config) = instance_config {
+					is_migrated_linked =
+						instance_config.main.imported && instance_config.main.has_custom_dir();
+				}
+			}
+		}
 
 		let unlink_id = self.id.clone();
 		let delete_id = self.id.clone();
@@ -37,6 +52,11 @@ impl Component for DeleteInstanceModal {
 		let unlink_message =
 			"Unlinking will remove the instance from the launcher without deleting its files";
 		let delete_message = "Deleting will delete all the files as well, including saves. This action cannot be undone.";
+		let migrate_message = if is_migrated_linked {
+			"This instance was migrated and is still linked to its original directory. If you want to delete its files, do so from the original launcher."
+		} else {
+			unlink_message
+		};
 
 		Modal::new("Delete instance".into(), "trash".into())
 			.on_close(move |_| close_state.write().set_modal(None))
@@ -45,8 +65,18 @@ impl Component for DeleteInstanceModal {
 					.expanded()
 					.padding(theme.gap3)
 					.spacing(theme.gap2)
-					.child(status_panel(unlink_message, theme.warning, &theme).width(Size::fill()))
-					.child(status_panel(delete_message, theme.error, &theme).width(Size::fill()))
+					.child(status_panel(migrate_message, theme.warning, &theme).width(Size::fill()))
+					.maybe(!is_migrated_linked, |this| {
+						this.child(
+							status_panel(delete_message, theme.error, &theme).width(Size::fill()),
+						)
+					})
+					.maybe(is_migrated_linked, |this| {
+						this.child(
+							status_panel(migrate_message, theme.warning, &theme)
+								.width(Size::fill()),
+						)
+					})
 			})
 			.cancel_button()
 			.button(ModalButton {
