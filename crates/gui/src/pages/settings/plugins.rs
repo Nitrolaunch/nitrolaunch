@@ -18,6 +18,7 @@ use crate::{
 		plugins::{
 			DisablePlugin, EnablePlugin, FetchLocalPlugins, FetchPluginConfig, FetchPluginVersions,
 			FetchRemotePlugins, InstallPlugin, PluginInfo, SavePluginConfig, UninstallPlugin,
+			UpdateAllPlugins,
 		},
 	},
 	prelude::*,
@@ -68,6 +69,8 @@ impl Component for PluginsPage {
 				"Failed to save configuration",
 			),
 		));
+		let update_all_mutation =
+			use_mutation(Mutation::new(UpdateAllPlugins::new(back_state.clone())));
 
 		let is_remote = use_state(|| false);
 
@@ -90,14 +93,20 @@ impl Component for PluginsPage {
 				}),
 				1.0,
 			))
-			.child(segment(
-				label()
-					.width(Size::fill())
-					.text_align(TextAlign::End)
-					.color(theme.fg3)
-					.text("You may need to restart the app for changes to take effect."),
-				1.0,
-			));
+			.maybe(!*is_remote.read(), |this| {
+				let update_all_mutation = update_all_mutation.clone();
+				this.child(segment(
+					rect()
+						.width(Size::fill())
+						.cont()
+						.main_align(Alignment::End)
+						.child(
+							icon_text_button("cycle", "Update all", &theme)
+								.on_press(move |_| update_all_mutation.mutate(())),
+						),
+					1.0,
+				))
+			});
 
 		let plugins = if *is_remote.read() {
 			remote_plugins

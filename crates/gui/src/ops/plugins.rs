@@ -7,6 +7,7 @@ use nitrolaunch::{
 	plugin::{PluginManager, install::get_verified_plugins},
 	plugin_crate::plugin::PluginMetadata,
 	shared::output::{MessageContents, NitroOutput},
+	shared::versions::parse_single_versioned_string,
 };
 
 use crate::{
@@ -157,6 +158,46 @@ simple_mutation!(
 	) -> impl Future<Output = ()>
 	{
 		self.back_state.invalidate_plugins()
+	}
+);
+
+#[rustfmt::skip]
+simple_mutation!(
+	name = UpdateAllPlugins,
+	ok = (),
+	err = anyhow::Error,
+	keys = (),
+	fn run(&self, _keys: &Self::Keys) -> impl Future<Output = Result<Self::Ok, Self::Err>> {
+		let back_state = self.back_state.clone();
+
+		let task = async move {
+			let mut o = back_state.output();
+			o.set_task(Task::UpdatePlugins);
+
+			let config = PluginManager::open_config(&back_state.paths)
+				.context("Failed to open plugins config")?;
+			let verified_plugins = get_verified_plugins(&back_state.client, false)
+				.await
+				.context("Failed to get verified plugin list")?;
+
+			for configured_plugin in config.plugins {
+				let (plugin_id, version) = parse_single_versioned_string(&configured_plugin);
+				let Some(plugin) = verified_plugins.get(plugin_id) else {
+					continue;
+				};
+
+				plugin
+					.install(version, &back_state.paths, &back_state.client, &mut o)
+					.await
+					.context("Failed to install plugin")?;
+			}
+			back_state.invalidate_plugins().await;
+			Ok(())
+		};
+
+		self.back_state
+			.register_task(Task::UpdatePlugins, tokio::spawn(task));
+		async { Ok(()) }
 	}
 );
 
