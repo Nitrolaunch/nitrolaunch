@@ -242,6 +242,7 @@ fn format_line(line: &str, theme: &Theme) -> Element {
 		return clip_text(line)
 			.height(Size::px(24.0))
 			.font_family(theme.mono_font())
+			.color(theme.fg3)
 			.into_element();
 	};
 
