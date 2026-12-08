@@ -33,8 +33,7 @@ use super::CmdData;
 use crate::commands::call_plugin_subcommand;
 use crate::commands::config::edit_temp_file;
 use crate::output::{
-	HYPHEN_POINT, INSTANCE, LOADER, PACKAGE, VERSION, format_instance_stdout_line, icons_enabled,
-	instance_stdout_line,
+	HYPHEN_POINT, INSTANCE, LOADER, PACKAGE, VERSION, icons_enabled, instance_stdout_line,
 };
 use crate::prompt::{
 	pick_instance, pick_instance_id, pick_instances, pick_loader, pick_minecraft_version, pick_side,
@@ -243,10 +242,10 @@ pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::
 		InstanceSubcommand::Extract { instance, new_id } => {
 			extract(&mut data, instance, new_id).await
 		}
-		InstanceSubcommand::Logs { instance } => logs(&mut data, instance).await,
+		InstanceSubcommand::Logs { instance } => logs(data, instance).await,
 		InstanceSubcommand::Status { interactive, local } => status(data, interactive, local).await,
 		InstanceSubcommand::Kill { instance, account } => kill(&mut data, instance, account).await,
-		InstanceSubcommand::Monitor {} => monitor::run(data).await,
+		InstanceSubcommand::Monitor {} => monitor::run(data, monitor::Mode::Monitor).await,
 		InstanceSubcommand::Pipe { instance, account } => pipe(&mut data, instance, account).await,
 		InstanceSubcommand::External(args) => {
 			call_plugin_subcommand(args, Some("instance"), &mut data).await
@@ -865,48 +864,13 @@ async fn edit(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 	Ok(())
 }
 
-async fn logs(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> {
+async fn logs(mut data: CmdData<'_>, id: Option<String>) -> anyhow::Result<()> {
 	data.ensure_config(true).await?;
 	let config = data.config.get_mut();
 
 	let id = pick_instance(id, config)?;
 
-	let instance = config
-		.instances
-		.get_mut(&id)
-		.with_context(|| format!("Unknown instance '{id}'"))?;
-
-	let logs = instance
-		.get_logs(&config.plugins, &data.paths, data.output)
-		.await
-		.context("Failed to get instance logs")?;
-
-	if logs.is_empty() {
-		cprintln!("No logs available");
-		return Ok(());
-	}
-
-	loop {
-		let select = inquire::Select::new("Browsing logs. Press Escape to exit.", logs.clone());
-		let log = select.prompt_skippable()?;
-		if let Some(log) = log {
-			if let Ok(log_text) = instance
-				.get_log(&log, &config.plugins, &data.paths, data.output)
-				.await
-			{
-				let log_text = log_text.lines().map(format_instance_stdout_line).join("\n");
-				cprintln!("<s>Log <g>{log}");
-				println!("{log_text}");
-			} else {
-				cprintln!("<s,r>Failed to read log {log}");
-			}
-			inquire::Confirm::new("Press Escape to return to browse page").prompt_skippable()?;
-		} else {
-			break;
-		}
-	}
-
-	Ok(())
+	monitor::run(data, monitor::Mode::Logs(id)).await
 }
 
 async fn duplicate(
@@ -991,7 +955,7 @@ async fn extract(
 
 async fn status(mut data: CmdData<'_>, interactive: bool, local: bool) -> anyhow::Result<()> {
 	if interactive {
-		return monitor::run(data).await;
+		return monitor::run(data, monitor::Mode::Monitor).await;
 	}
 
 	data.ensure_config(true).await?;

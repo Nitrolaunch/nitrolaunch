@@ -35,7 +35,7 @@ const SPINNER_INTERVAL: Duration = Duration::from_millis(300);
 const RUNTIME_INTERVAL: Duration = Duration::from_secs(1);
 const SPINNER_FRAMES: [&str; 4] = ["⡈", "⠔", "⠢", "⢁"];
 
-pub async fn run(mut data: CmdData<'_>) -> anyhow::Result<()> {
+pub async fn run(mut data: CmdData<'_>, mode: Mode) -> anyhow::Result<()> {
 	data.ensure_config(false).await?;
 
 	let instances: Vec<_> = data
@@ -47,13 +47,27 @@ pub async fn run(mut data: CmdData<'_>) -> anyhow::Result<()> {
 		.sorted()
 		.collect();
 
-	let state = State::new(data.config.take().unwrap(), data.paths.clone(), instances)?;
+	let state = State::new(
+		mode,
+		data.config.take().unwrap(),
+		data.paths.clone(),
+		instances,
+	)
+	.await?;
 
 	ratatui::run(move |terminal| renderer(terminal, state)).context("Failed to run app")
 }
 
+#[derive(Clone)]
+pub enum Mode {
+	Monitor,
+	Logs(InstanceID),
+}
+
 /// State for the application
 struct State<'a> {
+	/// Mode for operation
+	mode: Mode,
 	/// Handles for the output and status workers
 	workers: Vec<JoinHandle<()>>,
 	/// Sends tasks to the worker thread
@@ -62,20 +76,24 @@ struct State<'a> {
 	output_rx: Receiver<InstanceOutput>,
 	/// Receiver for instance status updates
 	status_rx: tokio::sync::watch::Receiver<Vec<RunningInstanceEntry>>,
+	/// Receiver for instance logs
+	logs_rx: Receiver<Vec<String>>,
 	/// Available instances
 	instances: Vec<InstanceID>,
 	/// Output for each instance
 	output: HashMap<InstanceID, InstanceOutput>,
 	/// The instances that are currently running
 	running_instances: Vec<RunningInstanceEntry>,
+	/// Logs for the current instance
+	logs: Vec<String>,
 	/// Current focus state for the app
 	focus: FocusState,
 	/// Input field to send to instances
 	input: TextArea<'a>,
-	/// List of instances to display
-	instance_list: List<'a>,
-	/// State for the instance list widget
-	instance_list_state: ListState,
+	/// List of instances / logs to display
+	list: List<'a>,
+	/// State for the instance / log list widget
+	list_state: ListState,
 	/// Last selected instance
 	last_selected_instance: Option<InstanceID>,
 	/// Scroll from the bottom of the console. 0 will auto-scroll.
@@ -96,21 +114,44 @@ struct State<'a> {
 	last_spinner_update: Instant,
 	/// Time when the runtime display last updated
 	last_runtime_update: Instant,
+	/// Instance we are viewing logs for
+	log_instance: Option<InstanceID>,
 }
 
 impl<'a> State<'a> {
 	/// Initialize state with widgets
-	fn new(config: Config, paths: Paths, instances: Vec<InstanceID>) -> anyhow::Result<Self> {
-		// Setup worker
+	async fn new(
+		mode: Mode,
+		config: Config,
+		paths: Paths,
+		instances: Vec<InstanceID>,
+	) -> anyhow::Result<Self> {
 		let registry = RunningInstanceRegistry::open(&paths)?;
 		let running_instances: Vec<RunningInstanceEntry> =
 			registry.iter_entries().cloned().collect();
-		let (output_tx, output_rx) = tokio::sync::mpsc::channel(4);
-		let (focus_tx, focus_rx) = tokio::sync::mpsc::channel(4);
+
+		// Setup workers
+		let (output_tx, output_rx) = tokio::sync::mpsc::channel(12);
+		let (focus_tx, focus_rx) = tokio::sync::mpsc::channel(12);
 		let (status_tx, status_rx) = tokio::sync::watch::channel(running_instances.clone());
+		let (logs_tx, logs_rx) = tokio::sync::mpsc::channel(12);
 		let status_plugins = config.plugins.clone();
-		let output_worker = tokio::spawn(output_worker(config, paths.clone(), output_tx, focus_rx));
-		let status_worker = tokio::spawn(status_worker(paths, status_plugins, status_tx, registry));
+		let mut workers = Vec::new();
+		workers.push(tokio::spawn(output_worker(
+			config,
+			paths.clone(),
+			output_tx,
+			logs_tx,
+			focus_rx,
+		)));
+		if let Mode::Monitor = &mode {
+			workers.push(tokio::spawn(status_worker(
+				paths.clone(),
+				status_plugins,
+				status_tx,
+				registry,
+			)));
+		}
 
 		// Input bar
 		let mut input = TextArea::new(Vec::new());
@@ -118,25 +159,34 @@ impl<'a> State<'a> {
 		let input_block = rounded_block().title("Input");
 		input.set_block(input_block);
 
-		// Instance list
-		let instance_list = List::default()
+		// Instance / log list
+		let list = List::default()
 			.highlight_style(Style::new().green())
 			.highlight_symbol(">");
-		let mut instance_list_state = ListState::default();
-		instance_list_state.select_first();
+		let mut list_state = ListState::default();
+		list_state.select_first();
+
+		let log_instance = match &mode {
+			Mode::Logs(instance_id) => Some(instance_id.clone()),
+			_ => None,
+		};
+		let is_log_mode = log_instance.is_some();
 
 		let mut out = Self {
-			workers: vec![output_worker, status_worker],
+			mode,
+			workers,
 			status_rx,
 			output_tx: focus_tx,
 			output_rx,
+			logs_rx,
 			instances,
 			output: HashMap::new(),
 			running_instances,
+			logs: Vec::new(),
 			focus: FocusState::List,
 			input,
-			instance_list,
-			instance_list_state,
+			list,
+			list_state,
 			last_selected_instance: None,
 			console_scroll: 0,
 			console_scroll_height: 0,
@@ -147,9 +197,14 @@ impl<'a> State<'a> {
 			spinner_stage: 0,
 			last_spinner_update: Instant::now(),
 			last_runtime_update: Instant::now(),
+			log_instance,
 		};
 
-		out.select_instance();
+		if is_log_mode {
+			out.enter_log_mode();
+		} else {
+			out.select();
+		}
 
 		Ok(out)
 	}
@@ -158,14 +213,27 @@ impl<'a> State<'a> {
 		match self.focus {
 			FocusState::Input => self.focus = FocusState::Console,
 			FocusState::Console => self.focus = FocusState::List,
-			_ => {}
+			FocusState::List => {
+				if !matches!(self.mode, Mode::Logs(..)) {
+					self.exit_log_mode();
+				}
+			}
 		}
 	}
 
 	fn get_selected_instance(&self) -> Option<InstanceID> {
-		self.instance_list_state
+		self.list_state
 			.selected()
 			.and_then(|i| self.instances.get(i))
+			.cloned()
+	}
+
+	fn get_selected_log(&self) -> Option<String> {
+		if self.logs.is_empty() {
+			return None;
+		}
+		self.logs
+			.get(self.list_state.selected().unwrap_or(0))
 			.cloned()
 	}
 
@@ -189,33 +257,80 @@ impl<'a> State<'a> {
 		}
 	}
 
-	/// Selects the currently highlighted instance in the list and sets it as the focus
-	fn select_instance(&mut self) {
-		let Some(instance_id) = self.get_selected_instance() else {
-			return;
-		};
+	/// Selects the currently highlighted instance or log in the list and sets it as the focus
+	fn select(&mut self) {
+		if let Some(log_instance) = &self.log_instance {
+			let Some(selected_log) = self.get_selected_log() else {
+				return;
+			};
 
-		if Some(instance_id.clone()) == self.last_selected_instance {
-			return;
+			self.console_scroll = 0;
+			self.output.remove(log_instance);
+
+			let after = self
+				.output
+				.get(log_instance)
+				.map(|x| x.output.len() as u64)
+				.unwrap_or(0);
+			let _ = self.output_tx.try_send(Task::Focus(Focus {
+				instance_id: log_instance.clone(),
+				after,
+				process_id: 0,
+				log: Some(selected_log),
+			}));
+		} else {
+			let Some(instance_id) = self.get_selected_instance() else {
+				return;
+			};
+
+			if Some(instance_id.clone()) == self.last_selected_instance {
+				return;
+			}
+			self.last_selected_instance = Some(instance_id.clone());
+			self.console_scroll = 0;
+
+			let (after, process_id) = self
+				.output
+				.get(&instance_id)
+				.map(|x| (x.output.len() as u64, x.process_id))
+				.unwrap_or((0, 0));
+			let _ = self.output_tx.try_send(Task::Focus(Focus {
+				instance_id: instance_id.clone(),
+				after,
+				process_id,
+				log: None,
+			}));
 		}
-		self.last_selected_instance = Some(instance_id.clone());
-		self.console_scroll = 0;
-
-		let (after, process_id) = self
-			.output
-			.get(&instance_id)
-			.map(|x| (x.output.len() as u64, x.process_id))
-			.unwrap_or((0, 0));
-		let _ = self.output_tx.try_send(Task::Focus(Focus {
-			instance_id: instance_id.clone(),
-			after,
-			process_id,
-		}));
 	}
 
 	fn set_filter(&mut self, filter: Filter) {
 		self.filter = filter;
 		self.console_scroll = 0;
+	}
+
+	fn enter_log_mode(&mut self) {
+		if let Mode::Monitor = &self.mode {
+			self.log_instance = self.get_selected_instance();
+		}
+		if let Some(instance_id) = &self.log_instance {
+			self.list_state.select_first();
+			let _ = self
+				.output_tx
+				.try_send(Task::FetchLogs(instance_id.clone()));
+		}
+	}
+
+	fn exit_log_mode(&mut self) {
+		if let Some(log_instance) = &self.log_instance {
+			self.output.remove(log_instance);
+		}
+		let idx = self
+			.log_instance
+			.as_ref()
+			.and_then(|x| self.instances.iter().position(|y| y == x));
+		self.log_instance = None;
+		self.list_state.select(idx);
+		self.select();
 	}
 }
 
@@ -246,6 +361,7 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 
 		// Check for results or state updates
 		if let Ok(output) = state.output_rx.try_recv() {
+			let selected_log = state.get_selected_log();
 			let entry = state
 				.output
 				.entry(output.instance_id.clone())
@@ -253,18 +369,36 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 					instance_id: output.instance_id.clone(),
 					output: String::new(),
 					process_id: 0,
+					log_id: None,
 				});
 			if entry.process_id != output.process_id {
 				entry.output.clear();
 			}
-			entry.process_id = output.process_id;
-			entry.output.push_str(&output.output);
-			should_render = true;
+
+			// Don't append output from old logs
+			if state.log_instance.is_some() || selected_log == output.log_id {
+				entry.process_id = output.process_id;
+				if entry.output.is_empty() {
+					entry.output = output.output;
+				} else {
+					entry.output.push_str(&output.output);
+				}
+				should_render = true;
+			}
 		}
 
 		if state.status_rx.has_changed().unwrap_or(false) {
 			state.running_instances = state.status_rx.borrow_and_update().clone();
 			should_render = true;
+		}
+
+		if let Ok(logs) = state.logs_rx.try_recv() {
+			state.logs = logs;
+			should_render = true;
+			if !state.logs.is_empty() {
+				state.list_state.select_first();
+				state.select();
+			}
 		}
 
 		// Key checks. If there is no key event, no need to re-render
@@ -277,15 +411,22 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 				_ if key.code == KeyCode::Char('q') && state.focus != FocusState::Input => break,
 				FocusState::List => match key.code {
 					KeyCode::Up | KeyCode::Char('k') => {
-						state.instance_list_state.select_previous();
-						state.select_instance();
+						state.list_state.select_previous();
+						state.select();
 					}
 					KeyCode::Down | KeyCode::Char('j') => {
-						state.instance_list_state.select_next();
-						state.select_instance();
+						state.list_state.select_next();
+						state.select();
 					}
 					KeyCode::Enter | KeyCode::Tab => {
 						state.focus = FocusState::Console;
+					}
+					KeyCode::Char('l') => {
+						if state.log_instance.is_none() {
+							state.enter_log_mode();
+						} else {
+							state.focus_out();
+						}
 					}
 					_ => {}
 				},
@@ -374,8 +515,18 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 
 	// Status bar
 
+	let is_log_mode = matches!(state.mode, Mode::Logs(..));
+	let can_unfocus_logs = !is_log_mode && state.log_instance.is_some();
 	let keybinds_text = match state.focus {
-		FocusState::List => "q to quit; k/j for up/down; tab/enter to focus console",
+		FocusState::List => {
+			if can_unfocus_logs {
+				"q to quit; k/j for up/down; tab/enter to focus console; esc/l to stop viewing logs"
+			} else if is_log_mode {
+				"q to quit; k/j for up/down; tab/enter to focus console"
+			} else {
+				"q to quit; k/j for up/down; tab/enter to focus console; l to view logs"
+			}
+		}
 		FocusState::Console => {
 			"esc to return to list; h/k/j/l for scroll; enter to focus input; space to jump to bottom; a/i/w/e/c for filter"
 		}
@@ -392,44 +543,61 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 	let console_pane = main_layout[1];
 
 	// Instance list
-	let mut block = rounded_block().title("Instances");
+	let title = if let Some(log_instance) = &state.log_instance {
+		format!("Logs for {}", log_instance)
+	} else {
+		"Instances".into()
+	};
+	let mut block = rounded_block().title(title);
 	if state.focus == FocusState::List {
 		block = block.border_style(Style::new().green());
 	}
 	let inner = block.inner(list_pane);
 	let item_width = inner.width as usize;
-	let instance_items = state.instances.iter().map(|x| {
-		let is_running = state
-			.running_instances
+	let items: Vec<_> = if state.log_instance.is_some() {
+		state
+			.logs
 			.iter()
-			.any(|entry| *entry.instance_id == **x);
-		let runtime = state
-			.running_instances
+			.map(|x| ListItem::new(x.clone()))
+			.collect()
+	} else {
+		state
+			.instances
 			.iter()
-			.find(|entry| *entry.instance_id == **x)
-			.and_then(|entry| entry.runtime());
-		let runtime = runtime.map(format_runtime).unwrap_or_default();
-		let (indicator, indicator_style) = if is_running {
-			(
-				format!("{} ", SPINNER_FRAMES[state.spinner_stage]),
-				Style::new().yellow(),
-			)
-		} else {
-			("○ ".to_owned(), Style::new().dark_gray())
-		};
-		let instance_id = x.to_string();
-		let padding =
-			item_width.saturating_sub(indicator.len() + instance_id.len() + runtime.len());
-		ListItem::new(Line::from(vec![
-			Span::styled(indicator, indicator_style),
-			Span::raw(instance_id),
-			Span::raw(" ".repeat(padding)),
-			Span::styled(runtime, Style::new().blue()),
-		]))
-	});
-	state.instance_list = state.instance_list.clone().items(instance_items);
+			.map(|x| {
+				let is_running = state
+					.running_instances
+					.iter()
+					.any(|entry| *entry.instance_id == **x);
+				let runtime = state
+					.running_instances
+					.iter()
+					.find(|entry| *entry.instance_id == **x)
+					.and_then(|entry| entry.runtime());
+				let runtime = runtime.map(format_runtime).unwrap_or_default();
+				let (indicator, indicator_style) = if is_running {
+					(
+						format!("{} ", SPINNER_FRAMES[state.spinner_stage]),
+						Style::new().yellow(),
+					)
+				} else {
+					("○ ".to_owned(), Style::new().dark_gray())
+				};
+				let instance_id = x.to_string();
+				let padding =
+					item_width.saturating_sub(indicator.len() + instance_id.len() + runtime.len());
+				ListItem::new(Line::from(vec![
+					Span::styled(indicator, indicator_style),
+					Span::raw(instance_id),
+					Span::raw(" ".repeat(padding)),
+					Span::styled(runtime, Style::new().blue()),
+				]))
+			})
+			.collect()
+	};
+	state.list = state.list.clone().items(items);
 	frame.render_widget(block, list_pane);
-	frame.render_stateful_widget(&state.instance_list, inner, &mut state.instance_list_state);
+	frame.render_stateful_widget(&state.list, inner, &mut state.list_state);
 
 	// Console pane
 	let mut block = rounded_block().title("Console");
@@ -438,7 +606,11 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 	}
 	let inner_area = block.inner(console_pane);
 	frame.render_widget(block, console_pane);
-	if let Some(instance_id) = state.get_selected_instance() {
+	let instance_id = state
+		.log_instance
+		.clone()
+		.or_else(|| state.get_selected_instance());
+	if let Some(instance_id) = instance_id {
 		let mut scroll_height = 0;
 		let widget = ConsoleWidget {
 			instance_id,
@@ -509,6 +681,7 @@ impl<'a, 'b, 'c> Widget for ConsoleWidget<'a, 'b, 'c> {
 			instance_id: self.instance_id.clone(),
 			output: "Loading...".into(),
 			process_id: 0,
+			log_id: None,
 		};
 		let output_text = self.state.output.get(&self.instance_id).unwrap_or(&default);
 		let visible_lines = inner_area.height as u64;
@@ -668,6 +841,7 @@ async fn output_worker(
 	config: Config,
 	paths: Paths,
 	output_tx: Sender<InstanceOutput>,
+	logs_tx: Sender<Vec<String>>,
 	mut task_rx: Receiver<Task>,
 ) {
 	let mut focus = None;
@@ -691,6 +865,14 @@ async fn output_worker(
 							let _ = instance.send_input(&input, None, &paths, &config.plugins, &mut NoOp).await;
 						}
 					}
+					Task::FetchLogs(instance_id) => {
+						if let Some(instance) = config.instances.get(&instance_id) {
+							let logs = instance.get_logs(&config.plugins, &paths, &mut NoOp).await;
+							if let Ok(logs) = logs {
+								let _ = logs_tx.try_send(logs.into_iter().rev().collect());
+							}
+						}
+					}
 				}
 			}
 			_ = output_interval.tick() => {
@@ -700,7 +882,21 @@ async fn output_worker(
 				let Some(instance) = config.instances.get(&focus.instance_id) else {
 					continue;
 				};
-				if let Ok(output) = instance.get_output(focus.after, &paths, &config.plugins, &mut NoOp).await {
+				if let Some(log_id) = &focus.log {
+					if focus.after != 0 {
+						continue;
+					}
+
+					let log = instance.get_log(log_id, &config.plugins, &paths, &mut NoOp).await;
+					let log = log.unwrap_or_else(|_| "Failed to fetch log".into());
+					focus.after = log.len() as u64;
+					let _ = output_tx.try_send(InstanceOutput {
+						instance_id: focus.instance_id.clone(),
+						output: log,
+						process_id: 0,
+						log_id: Some(log_id.clone()),
+					});
+				} else if let Ok(output) = instance.get_output(focus.after, &paths, &config.plugins, &mut NoOp).await {
 					if output.process_id != focus.process_id {
 						focus.after = 0;
 						focus.process_id = output.process_id;
@@ -710,6 +906,7 @@ async fn output_worker(
 						instance_id: focus.instance_id.clone(),
 						output: output.output,
 						process_id: output.process_id,
+						log_id: None,
 					});
 				}
 			}
@@ -751,12 +948,14 @@ enum Task {
 		instance_id: InstanceID,
 		input: String,
 	},
+	FetchLogs(InstanceID),
 }
 
 struct Focus {
 	instance_id: InstanceID,
 	after: u64,
 	process_id: u32,
+	log: Option<String>,
 }
 
 /// Update for output received from an instance
@@ -764,6 +963,7 @@ struct InstanceOutput {
 	instance_id: InstanceID,
 	output: String,
 	process_id: u32,
+	log_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
