@@ -629,22 +629,22 @@ fn format_section_codes(text: &str) -> Vec<Span<'static>> {
 
 fn section_style(code: char, current: Style) -> Option<Style> {
 	let color = match code.to_ascii_lowercase() {
-		'0' => Some(Color::Black),
+		'0' => Some(Color::Rgb(0, 0, 0)),
 		'1' => Some(Color::Rgb(0, 0, 170)),
 		'2' => Some(Color::Rgb(0, 170, 0)),
 		'3' => Some(Color::Rgb(0, 170, 170)),
 		'4' => Some(Color::Rgb(170, 0, 0)),
 		'5' => Some(Color::Rgb(170, 0, 170)),
-		'6' => Some(Color::Yellow),
-		'7' => Some(Color::Gray),
-		'8' => Some(Color::DarkGray),
-		'9' => Some(Color::Blue),
-		'a' => Some(Color::Green),
-		'b' => Some(Color::Cyan),
-		'c' => Some(Color::Red),
-		'd' => Some(Color::Magenta),
-		'e' => Some(Color::Yellow),
-		'f' => Some(Color::White),
+		'6' => Some(Color::Rgb(255, 170, 0)),
+		'7' => Some(Color::Rgb(170, 170, 170)),
+		'8' => Some(Color::Rgb(85, 85, 85)),
+		'9' => Some(Color::Rgb(85, 85, 255)),
+		'a' => Some(Color::Rgb(85, 255, 85)),
+		'b' => Some(Color::Rgb(85, 255, 255)),
+		'c' => Some(Color::Rgb(255, 85, 85)),
+		'd' => Some(Color::Rgb(255, 85, 255)),
+		'e' => Some(Color::Rgb(255, 255, 85)),
+		'f' => Some(Color::Rgb(255, 255, 255)),
 		_ => None,
 	};
 
@@ -818,4 +818,44 @@ fn format_runtime(duration: Duration) -> String {
 	let minutes = (total_seconds % 3600) / 60;
 	let seconds = total_seconds % 60;
 	format!("{:02}h {:02}m {:02}s", hours, minutes, seconds)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn section_colors_use_exact_minecraft_rgb_values() {
+		let palette = [
+			('0', Color::Rgb(0, 0, 0)),
+			('1', Color::Rgb(0, 0, 170)),
+			('2', Color::Rgb(0, 170, 0)),
+			('3', Color::Rgb(0, 170, 170)),
+			('4', Color::Rgb(170, 0, 0)),
+			('5', Color::Rgb(170, 0, 170)),
+			('6', Color::Rgb(255, 170, 0)),
+			('7', Color::Rgb(170, 170, 170)),
+			('8', Color::Rgb(85, 85, 85)),
+			('9', Color::Rgb(85, 85, 255)),
+			('a', Color::Rgb(85, 255, 85)),
+			('b', Color::Rgb(85, 255, 255)),
+			('c', Color::Rgb(255, 85, 85)),
+			('d', Color::Rgb(255, 85, 255)),
+			('e', Color::Rgb(255, 255, 85)),
+			('f', Color::Rgb(255, 255, 255)),
+		];
+
+		for (code, expected) in palette {
+			assert_eq!(
+				section_style(code, Style::default()).unwrap().fg,
+				Some(expected)
+			);
+			assert_eq!(
+				section_style(code.to_ascii_uppercase(), Style::default())
+					.unwrap()
+					.fg,
+				Some(expected)
+			);
+		}
+	}
 }
