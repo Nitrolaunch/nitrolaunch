@@ -8,6 +8,7 @@ use nitro_instance::template::{
 
 mod file;
 mod json;
+mod structured;
 
 pub fn extract_builtin_components(
 	components: &[TemplateComponent],
