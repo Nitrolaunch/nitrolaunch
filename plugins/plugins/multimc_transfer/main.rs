@@ -87,7 +87,7 @@ fn main() -> anyhow::Result<()> {
 			}
 		}
 
-		let config = create_config(
+		let mut config = create_config(
 			cfg,
 			&mmc_pack,
 			all_packages
@@ -96,6 +96,13 @@ fn main() -> anyhow::Result<()> {
 				.collect(),
 		)
 		.context("Failed to create config")?;
+
+		let icon = target_path.join("icon.png");
+		config.icon = if icon.exists() {
+			Some(icon.to_string_lossy().to_string())
+		} else {
+			None
+		};
 
 		Ok(ImportInstanceResult {
 			format: arg.format,
@@ -171,6 +178,13 @@ fn main() -> anyhow::Result<()> {
 				id + "2"
 			} else {
 				id
+			};
+
+			let icon = mc_dir.join("icon.png");
+			config.icon = if icon.exists() {
+				Some(icon.to_string_lossy().to_string())
+			} else {
+				None
 			};
 
 			instances.insert(id.clone(), config);
