@@ -227,6 +227,9 @@ fn main() -> anyhow::Result<()> {
 				};
 
 				lock.update_package(&req, &[addon], None);
+				config
+					.packages
+					.push(PackageConfigDeser::Basic(req.to_string()));
 			}
 		}
 
