@@ -1,5 +1,8 @@
 use crate::{
-	components::dialog::modal::{Modal, ModalButton},
+	components::{
+		dialog::modal::{Modal, ModalButton},
+		misc::status_panel,
+	},
 	ops::instance::DeleteInstance,
 	prelude::*,
 	routing::Page,
@@ -12,6 +15,7 @@ pub struct DeleteInstanceModal {
 
 impl Component for DeleteInstanceModal {
 	fn render(&self) -> impl IntoElement {
+		let theme = use_theme();
 		let front_state = use_front_state();
 		let back_state = use_consume::<BackState>();
 		let delete_instance_mutation = use_mutation(Mutation::new(
@@ -30,8 +34,20 @@ impl Component for DeleteInstanceModal {
 		let unlink_state = front_state.clone();
 		let delete_state = front_state;
 
+		let unlink_message =
+			"Unlinking will remove the instance from the launcher without deleting its files";
+		let delete_message = "Deleting will delete all the files as well, including saves. This action cannot be undone.";
+
 		Modal::new("Delete instance".into(), "trash".into())
 			.on_close(move |_| close_state.write().set_modal(None))
+			.maybe_child(true, || {
+				rect()
+					.expanded()
+					.padding(theme.gap3)
+					.spacing(theme.gap2)
+					.child(status_panel(unlink_message, theme.warning, &theme).width(Size::fill()))
+					.child(status_panel(delete_message, theme.error, &theme).width(Size::fill()))
+			})
 			.cancel_button()
 			.button(ModalButton {
 				title: "Unlink".into(),
