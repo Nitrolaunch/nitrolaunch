@@ -358,6 +358,7 @@ impl Component for InstancePage {
 			Tab::Console => InstanceConsole {
 				id: self.id.clone(),
 				is_remote: config.read().is_remote,
+				is_popout: false,
 			}
 			.into_element(),
 		};

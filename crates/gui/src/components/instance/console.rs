@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use freya::radio::use_init_radio_station;
 use nitrolaunch::instance::operations::{
 	LOCAL_INSTANCE_OUTPUT_UPDATE_RATE, REMOTE_INSTANCE_OUTPUT_UPDATE_RATE,
 };
@@ -11,17 +12,21 @@ use crate::{
 		launch::WriteInstanceInput,
 	},
 	prelude::*,
-	util::PtrEq,
+	state::FrontState,
+	theme::THEME_FONT,
+	util::{PtrEq, Shared},
 };
 
 #[derive(PartialEq)]
 pub struct InstanceConsole {
 	pub id: String,
 	pub is_remote: bool,
+	pub is_popout: bool,
 }
 
 impl Component for InstanceConsole {
 	fn render(&self) -> impl IntoElement {
+		let front_state = use_front_state();
 		let back_state = use_consume::<BackState>();
 		let selected_log = use_state::<Option<String>>(|| None);
 		let byte_count = use_state::<u64>(|| 0);
@@ -88,6 +93,9 @@ impl Component for InstanceConsole {
 
 		let id = self.id.clone();
 		let console = Impl {
+			instance_id: id.clone(),
+			is_remote: self.is_remote,
+			is_popout: self.is_popout,
 			contents: total_content.read().cloned().map(PtrEq),
 			log_files: PtrEq(logs),
 			selected_log,
@@ -96,6 +104,8 @@ impl Component for InstanceConsole {
 				write_input.mutate((id.clone(), command));
 			})
 			.into(),
+			back_state: Captured(back_state.clone()),
+			front_state: Captured(front_state.clone()),
 		};
 
 		Console { console }
@@ -104,11 +114,16 @@ impl Component for InstanceConsole {
 
 #[derive(PartialEq, Clone)]
 struct Impl {
+	instance_id: String,
+	is_remote: bool,
+	is_popout: bool,
 	contents: Option<PtrEq<str>>,
 	log_files: PtrEq<[String]>,
 	selected_log: State<Option<String>>,
 	is_loading: bool,
 	write_input: EventHandler<String>,
+	front_state: Captured<Shared<FrontState>>,
+	back_state: Captured<BackState>,
 }
 
 impl ConsoleImpl for Impl {
@@ -145,5 +160,43 @@ impl ConsoleImpl for Impl {
 
 	fn show_chat_option(&self) -> bool {
 		true
+	}
+
+	fn can_popout(&self) -> bool {
+		!self.is_popout
+	}
+
+	fn popout(&self) -> Option<WindowConfig> {
+		let id = self.instance_id.clone();
+		let is_remote = self.is_remote;
+
+		let front_state = self.front_state.clone();
+		let back_state = self.back_state.clone();
+		let title = format!("Nitrolaunch Console - {}", self.instance_id);
+
+		let window = WindowConfig::new(move || {
+			use_init_radio_station::<(), FrontChannel>(|| ());
+			use_provide_context(|| front_state.0.clone());
+			use_provide_context(|| back_state.0.clone());
+			let theme = use_theme();
+			Platform::get()
+				.set_window_title(Platform::get().current_window().id.into(), title.clone());
+
+			rect()
+				.expanded()
+				.background(theme.bg)
+				.color(theme.fg)
+				.font_size(theme.font)
+				.maybe(theme.font_family.is_some(), |this| {
+					this.font_family(THEME_FONT)
+				})
+				.child(InstanceConsole {
+					id: id.clone(),
+					is_remote,
+					is_popout: true,
+				})
+		})
+		.with_title("");
+		Some(window)
 	}
 }

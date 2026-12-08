@@ -6,7 +6,8 @@ use crate::{
 		text::{TextInput, search_bar, transparent_text_input},
 	},
 	prelude::*,
-	util::PtrEq,
+	state::FrontState,
+	util::{PtrEq, Shared},
 };
 
 #[derive(PartialEq)]
@@ -17,6 +18,7 @@ pub struct Console<C: ConsoleImpl> {
 impl<C: ConsoleImpl> Component for Console<C> {
 	fn render(&self) -> impl IntoElement {
 		let theme = use_theme();
+		let front_state = use_try_consume::<Shared<FrontState>>();
 
 		// Used for reactivity
 		let contents = use_reactive(&self.console.contents());
@@ -188,6 +190,25 @@ impl<C: ConsoleImpl> Component for Console<C> {
 				auto_scroll.toggle();
 			});
 
+		let console = self.console.clone();
+		let platform = Platform::get();
+		let popout_button = rect()
+			.child(icon_button("popout", &theme))
+			.maybe(front_state.is_some(), |this| {
+				this.tip(front_state.as_ref().unwrap(), "Open in New Window")
+			})
+			.on_press({
+				move |_| {
+					let console = console.clone();
+					let platform = platform.clone();
+					spawn_in_window(async move {
+						if let Some(config) = console.popout() {
+							platform.launch_window(config).await;
+						}
+					});
+				}
+			});
+
 		let header = rect()
 			.width(Size::fill())
 			.height(Size::px(theme.input_height))
@@ -197,7 +218,8 @@ impl<C: ConsoleImpl> Component for Console<C> {
 			.child(file_selector)
 			.maybe(self.console.get_log_file().is_none(), |this| {
 				this.child(rect().child(auto_scroll_button).width(Size::px(150.0)))
-			});
+			})
+			.maybe(self.console.can_popout(), |this| this.child(popout_button));
 
 		rect()
 			.expanded()
@@ -372,6 +394,14 @@ pub trait ConsoleImpl: PartialEq + Clone + 'static {
 
 	fn show_chat_option(&self) -> bool {
 		false
+	}
+
+	fn can_popout(&self) -> bool {
+		false
+	}
+
+	fn popout(&self) -> Option<WindowConfig> {
+		None
 	}
 }
 
