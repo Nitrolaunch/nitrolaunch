@@ -5,16 +5,18 @@ use crate::{
 	components::{
 		account::auth::MicrosoftAuthPrompt,
 		dialog::{custom_popup::CustomPopupModal, modal::Modal},
-		instance::transfer::{InstanceTransferModal, InstanceTransferMode, MigrateModal},
+		instance::{
+			delete::DeleteInstanceModal,
+			transfer::{InstanceTransferModal, InstanceTransferMode, MigrateModal},
+		},
 		pkg::{diffs::PackageDiffsModal, manual::ManualFilesModal},
 	},
 	ops::{
-		instance::{DeleteInstance, DeleteTemplate},
+		instance::DeleteTemplate,
 		task::Task,
 	},
 	pages::{config::ConfigPage, onboarding::OnboardingModal, settings::SettingsPage},
 	prelude::*,
-	routing::Page,
 	state::{BackEvent, ModalType, use_launcher_data},
 	theme::ThemeDeser,
 	util::PtrEq,
@@ -32,13 +34,6 @@ impl Component for Global {
 
 		front_state.read().subscribe(FrontChannel::Modal);
 
-		let delete_instance_mutation = use_mutation(Mutation::new(
-			DeleteInstance::new(back_state.clone()).toast(
-				&back_state,
-				Some("Instance deleted"),
-				"Failed to delete instance",
-			),
-		));
 		let delete_template_mutation = use_mutation(Mutation::new(
 			DeleteTemplate::new(back_state.clone()).toast(
 				&back_state,
@@ -158,24 +153,7 @@ impl Component for Global {
 		let simple_modal = match front_state.read().modal() {
 			Some(modal) => match modal {
 				ModalType::DeleteInstance(id) => {
-					let id = id.clone();
-					Some(
-						Modal::simple_confirm(
-							"Delete instance forever",
-							"trash",
-							rect().expanded().center().child(
-								"Are you sure you want to delete this instance and all its files? This action cannot be undone.",
-							),
-							true,
-							move |_| front_state3.write().set_modal(None),
-							move |_| {
-								delete_instance_mutation.mutate(id.clone());
-								front_state2.write().set_modal(None);
-								front_state2.write().navigate(Page::Home);
-							},
-						)
-						.into_element(),
-					)
+					Some(DeleteInstanceModal { id: id.clone() }.into_element())
 				}
 				ModalType::DeleteTemplate(id) => {
 					let id = id.clone();

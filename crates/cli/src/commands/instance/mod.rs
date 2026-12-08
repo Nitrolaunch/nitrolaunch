@@ -101,6 +101,9 @@ pub enum InstanceSubcommand {
 	Delete {
 		/// The instance to delete
 		instance: Option<String>,
+		/// Whether to only remove the instance from Nitrolaunch, leaving the files untouched
+		#[arg(short, long)]
+		unlink: bool,
 	},
 	#[command(about = "Edit configuration for an instance")]
 	Edit {
@@ -220,7 +223,9 @@ pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::
 			format,
 			output,
 		} => export(&mut data, instance, format, output).await,
-		InstanceSubcommand::Delete { instance } => delete(&mut data, instance).await,
+		InstanceSubcommand::Delete { instance, unlink } => {
+			delete(&mut data, instance, unlink).await
+		}
 		InstanceSubcommand::Edit { instance } => edit(&mut data, instance).await,
 		InstanceSubcommand::Duplicate { instance, new_id } => {
 			duplicate(&mut data, instance, new_id).await
@@ -763,7 +768,7 @@ async fn export(
 	Ok(())
 }
 
-async fn delete(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> {
+async fn delete(data: &mut CmdData<'_>, id: Option<String>, unlink: bool) -> anyhow::Result<()> {
 	data.ensure_config(true).await?;
 	let config = data.config.get_mut();
 
@@ -774,9 +779,12 @@ async fn delete(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()
 		.get_mut(&id)
 		.with_context(|| format!("Unknown instance '{id}'"))?;
 
-	let prompt = Confirm::new(
-		"Are you SURE you want to delete this instance? This will remove world saves as well! (y/n)",
-	);
+	let prompt = if unlink {
+		"Are you SURE you want to unlink this instance? This will remove it from Nitrolaunch, but leave the files untouched! (y/n)"
+	} else {
+		"Are you SURE you want to delete this instance? This will remove world saves as well! (y/n)"
+	};
+	let prompt = Confirm::new(prompt).with_default(false);
 	if !prompt.prompt()? {
 		cprintln!("<r>Cancelled.");
 		return Ok(());
@@ -786,7 +794,7 @@ async fn delete(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()
 	process.display(MessageContents::StartProcess("Deleting instance".into()));
 
 	instance
-		.delete(&data.paths, &config.plugins, process.deref_mut())
+		.delete(unlink, &data.paths, &config.plugins, process.deref_mut())
 		.await
 		.context("Failed to delete instance")?;
 

@@ -620,10 +620,10 @@ simple_mutation!(
 	name = DeleteInstance,
 	ok = (),
 	err = anyhow::Error,
-	keys = String,
+	keys = (String, bool),
 	fn run(&self, keys: &Self::Keys) -> impl Future<Output = Result<Self::Ok, Self::Err>> {
 		let back_state = self.back_state.clone();
-		let id = keys.clone();
+		let (id, unlink) = keys.clone();
 
 		query_spawn(back_state.0.clone(), async move {
 			let config = back_state.config().await?;
@@ -634,7 +634,7 @@ simple_mutation!(
 				.get(&InstanceID::from(id.clone()))
 				.context("Instance not found")?;
 			instance
-				.delete(&back_state.paths, &back_state.plugins, &mut o)
+				.delete(unlink, &back_state.paths, &back_state.plugins, &mut o)
 				.await
 				.context("Failed to delete instance")
 		})

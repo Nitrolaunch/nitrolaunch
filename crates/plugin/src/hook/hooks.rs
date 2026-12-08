@@ -967,11 +967,23 @@ def_hook!(
 	DeleteInstance,
 	"delete_instance",
 	"Deletes a plugin instance",
-	SaveInstanceConfigArg,
+	DeleteInstanceArg,
 	(),
 	1,
 	false,
 );
+
+/// Argument for the DeleteInstance hook
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DeleteInstanceArg {
+	/// The ID of the instance
+	pub id: String,
+	/// The configuration of the instance
+	pub config: InstanceConfig,
+	/// Whether to only remove the instance config and not delete the files
+	pub unlink: bool,
+}
 
 def_hook!(
 	DeleteTemplate,

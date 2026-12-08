@@ -14,8 +14,9 @@ use nitro_instance::files::{
 	InstanceSave, ServerInfo, get_instance_saves, get_instance_screenshots, get_instance_servers,
 };
 use nitro_plugin::hook::hooks::{
-	DeleteInstance, GetInstanceOutput, GetInstanceOutputArg, GetInstanceOutputResult, KillInstance,
-	KillInstanceArg, SaveInstanceConfigArg, SendInstanceInput, SendInstanceInputArg,
+	DeleteInstance, DeleteInstanceArg, GetInstanceOutput, GetInstanceOutputArg,
+	GetInstanceOutputResult, KillInstance, KillInstanceArg, SaveInstanceConfigArg,
+	SendInstanceInput, SendInstanceInputArg,
 };
 use nitro_shared::{
 	Side,
@@ -103,25 +104,29 @@ impl Instance {
 		apply_modifications_and_write(&mut config, modifications, paths, plugins, o).await
 	}
 
-	/// Deletes this instance and all of its files. Use with caution!
+	/// Deletes this instance, and also all of its files unless unlink is specified. Use with caution!
 	pub async fn delete(
 		&self,
+		unlink: bool,
 		paths: &Paths,
 		plugins: &PluginManager,
 		o: &mut impl NitroOutput,
 	) -> anyhow::Result<()> {
-		self.delete_files()
-			.await
-			.context("Failed to delete files")?;
+		if !unlink {
+			self.delete_files()
+				.await
+				.context("Failed to delete files")?;
+		}
 
 		if let Some(source_plugin) = &self.original_config.source_plugin {
 			if !self.original_config.is_deletable {
 				bail!("Plugin instance does not support deletion");
 			}
 
-			let arg = SaveInstanceConfigArg {
+			let arg = DeleteInstanceArg {
 				id: self.id.to_string(),
 				config: self.original_config.clone(),
+				unlink,
 			};
 
 			let result = plugins
