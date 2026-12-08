@@ -34,6 +34,17 @@ pub fn get_latest_neoforge_version<'a>(
 		.find(|neoforge_version| is_version_compatible(neoforge_version, minecraft_version))
 }
 
+/// Gets the compatible NeoForge versions for a given Minecraft version
+pub fn get_compatible_versions<'a>(
+	versions: &'a [String],
+	minecraft_version: &str,
+) -> Vec<&'a String> {
+	versions
+		.iter()
+		.filter(|neoforge_version| is_version_compatible(neoforge_version, minecraft_version))
+		.collect()
+}
+
 /// Checks if a NeoForge version is made for a given Minecraft version
 pub fn is_version_compatible(neoforge_version: &str, minecraft_version: &str) -> bool {
 	// Get the major version and patch of a release (remove the 1.)
