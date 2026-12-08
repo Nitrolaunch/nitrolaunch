@@ -185,6 +185,7 @@ pub async fn migrate_instances(
 	instances: Option<Vec<String>>,
 	link: bool,
 	formats: &Formats,
+	lock: &mut Lockfile,
 	plugins: &PluginManager,
 	paths: &Paths,
 	o: &mut impl NitroOutput,
@@ -232,8 +233,10 @@ pub async fn migrate_instances(
 		o.translate(TranslationKey::FinishMigrating).into(),
 	));
 
-	for inst in result.instances.values_mut() {
+	for (id, inst) in &mut result.instances {
 		inst.imported = true;
+		// Migrated instances are already considered to be up to date
+		lock.update_instance_has_done_first_update(id);
 	}
 
 	Ok(result.instances)
