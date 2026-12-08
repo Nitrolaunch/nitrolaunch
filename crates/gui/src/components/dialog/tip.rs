@@ -16,10 +16,8 @@ impl Component for Tips {
 		front_state.read().subscribe(FrontChannel::Tip);
 		let tip = front_state.read().tip().cloned().unwrap_or_default();
 		let platform = Platform::get();
-		let mut window = *platform.current_window().root_size.peek();
-		let scale_factor = *platform.current_window().scale_factor.peek();
-		window.width /= scale_factor as f32;
-		window.height /= scale_factor as f32;
+		let window = *platform.current_window().root_size.peek();
+		// Choose whether to place the tip to the right or left, and above or below the cursor, based on available space
 		let place_right = window.width - tip.x < FLIP_MARGIN;
 		let place_bottom = window.height - tip.y < FLIP_MARGIN;
 
