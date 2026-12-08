@@ -54,8 +54,8 @@ pub async fn run(mut data: CmdData<'_>) -> anyhow::Result<()> {
 
 /// State for the application
 struct State<'a> {
-	/// Handle for worker thread
-	worker: JoinHandle<()>,
+	/// Handles for the output and status workers
+	workers: Vec<JoinHandle<()>>,
 	/// Sends tasks to the worker thread
 	output_tx: Sender<Task>,
 	/// Receiver for instance output updates
@@ -108,9 +108,9 @@ impl<'a> State<'a> {
 		let (output_tx, output_rx) = tokio::sync::mpsc::channel(4);
 		let (focus_tx, focus_rx) = tokio::sync::mpsc::channel(4);
 		let (status_tx, status_rx) = tokio::sync::watch::channel(running_instances.clone());
-		let handle = tokio::spawn(worker_thread(
-			config, paths, output_tx, focus_rx, status_tx, registry,
-		));
+		let status_plugins = config.plugins.clone();
+		let output_worker = tokio::spawn(output_worker(config, paths.clone(), output_tx, focus_rx));
+		let status_worker = tokio::spawn(status_worker(paths, status_plugins, status_tx, registry));
 
 		// Input bar
 		let mut input = TextArea::new(Vec::new());
@@ -126,7 +126,7 @@ impl<'a> State<'a> {
 		instance_list_state.select_first();
 
 		let mut out = Self {
-			worker: handle,
+			workers: vec![output_worker, status_worker],
 			status_rx,
 			output_tx: focus_tx,
 			output_rx,
@@ -221,7 +221,9 @@ impl<'a> State<'a> {
 
 impl<'a> Drop for State<'a> {
 	fn drop(&mut self) {
-		self.worker.abort();
+		for worker in &self.workers {
+			worker.abort();
+		}
 	}
 }
 
@@ -661,19 +663,15 @@ fn section_style(code: char, current: Style) -> Option<Style> {
 	}
 }
 
-/// Loop for tokio task that does tasks like fetching output, sending input, and checking status
-async fn worker_thread(
+/// Worker for fetching instance output and sending input
+async fn output_worker(
 	config: Config,
 	paths: Paths,
 	output_tx: Sender<InstanceOutput>,
 	mut task_rx: Receiver<Task>,
-	status_tx: tokio::sync::watch::Sender<Vec<RunningInstanceEntry>>,
-	mut registry: RunningInstanceRegistry,
 ) {
 	let mut focus = None;
 	let mut output_interval = tokio::time::interval(LOCAL_INSTANCE_OUTPUT_UPDATE_RATE);
-	let mut local_status_interval = tokio::time::interval(Duration::from_millis(150));
-	let mut remote_status_interval = tokio::time::interval(REMOTE_STATUS_UPDATE_INTERVAL);
 	loop {
 		tokio::select! {
 			Some(task) = task_rx.recv() => {
@@ -715,15 +713,30 @@ async fn worker_thread(
 					});
 				}
 			}
+		}
+	}
+}
+
+/// Worker for updating the running instance registry
+async fn status_worker(
+	paths: Paths,
+	plugins: nitrolaunch::plugin::PluginManager,
+	status_tx: tokio::sync::watch::Sender<Vec<RunningInstanceEntry>>,
+	mut registry: RunningInstanceRegistry,
+) {
+	let mut local_status_interval = tokio::time::interval(Duration::from_millis(150));
+	let mut remote_status_interval = tokio::time::interval(REMOTE_STATUS_UPDATE_INTERVAL);
+	loop {
+		tokio::select! {
 			_ = local_status_interval.tick() => {
 				let _ = registry.reread();
-				let _ = registry.update_from_plugins(false, &config.plugins, &paths, &mut NoOp).await;
+				let _ = registry.update_from_plugins(false, &plugins, &paths, &mut NoOp).await;
 				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
 			_ = remote_status_interval.tick() => {
 				let _ = registry.reread();
-				let _ = registry.update_from_plugins(true, &config.plugins, &paths, &mut NoOp).await;
+				let _ = registry.update_from_plugins(true, &plugins, &paths, &mut NoOp).await;
 				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
