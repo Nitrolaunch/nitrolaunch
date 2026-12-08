@@ -10,7 +10,7 @@ use nitrolaunch::{
 	config::Config,
 	instance::{
 		operations::{LOCAL_INSTANCE_OUTPUT_UPDATE_RATE, REMOTE_INSTANCE_OUTPUT_UPDATE_RATE},
-		tracking::{REMOTE_STATUS_UPDATE_INTERVAL, RunningInstanceRegistry},
+		tracking::{REMOTE_STATUS_UPDATE_INTERVAL, RunningInstanceEntry, RunningInstanceRegistry},
 	},
 	io::paths::Paths,
 	shared::{id::InstanceID, output::NoOp},
@@ -32,6 +32,7 @@ use tokio::{
 use crate::{commands::CmdData, prompt::get_key};
 
 const SPINNER_INTERVAL: Duration = Duration::from_millis(300);
+const RUNTIME_INTERVAL: Duration = Duration::from_secs(1);
 const SPINNER_FRAMES: [&str; 4] = ["⡈", "⠔", "⠢", "⢁"];
 
 pub async fn run(mut data: CmdData<'_>) -> anyhow::Result<()> {
@@ -60,13 +61,13 @@ struct State<'a> {
 	/// Receiver for instance output updates
 	output_rx: Receiver<InstanceOutput>,
 	/// Receiver for instance status updates
-	status_rx: tokio::sync::watch::Receiver<Vec<InstanceID>>,
+	status_rx: tokio::sync::watch::Receiver<Vec<RunningInstanceEntry>>,
 	/// Available instances
 	instances: Vec<InstanceID>,
 	/// Output for each instance
 	output: HashMap<InstanceID, InstanceOutput>,
 	/// The instances that are currently running
-	running_instances: Vec<InstanceID>,
+	running_instances: Vec<RunningInstanceEntry>,
 	/// Current focus state for the app
 	focus: FocusState,
 	/// Input field to send to instances
@@ -93,6 +94,8 @@ struct State<'a> {
 	spinner_stage: usize,
 	/// Time when the running instance indicators last advanced
 	last_spinner_update: Instant,
+	/// Time when the runtime display last updated
+	last_runtime_update: Instant,
 }
 
 impl<'a> State<'a> {
@@ -100,10 +103,8 @@ impl<'a> State<'a> {
 	fn new(config: Config, paths: Paths, instances: Vec<InstanceID>) -> anyhow::Result<Self> {
 		// Setup worker
 		let registry = RunningInstanceRegistry::open(&paths)?;
-		let running_instances: Vec<InstanceID> = registry
-			.iter_entries()
-			.map(|entry| entry.instance_id.clone().into())
-			.collect();
+		let running_instances: Vec<RunningInstanceEntry> =
+			registry.iter_entries().cloned().collect();
 		let (output_tx, output_rx) = tokio::sync::mpsc::channel(4);
 		let (focus_tx, focus_rx) = tokio::sync::mpsc::channel(4);
 		let (status_tx, status_rx) = tokio::sync::watch::channel(running_instances.clone());
@@ -145,6 +146,7 @@ impl<'a> State<'a> {
 			filter: Filter::All,
 			spinner_stage: 0,
 			last_spinner_update: Instant::now(),
+			last_runtime_update: Instant::now(),
 		};
 
 		out.select_instance();
@@ -233,6 +235,10 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 		if state.last_spinner_update.elapsed() >= SPINNER_INTERVAL {
 			state.spinner_stage = (state.spinner_stage + 1) % SPINNER_FRAMES.len();
 			state.last_spinner_update = Instant::now();
+			should_render = true;
+		}
+		if state.last_runtime_update.elapsed() >= RUNTIME_INTERVAL {
+			state.last_runtime_update = Instant::now();
 			should_render = true;
 		}
 
@@ -378,14 +384,29 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 	frame.render_widget(keybinds, status_pane);
 
 	// Main layout
-	let main_layout = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(4)]);
+	let main_layout = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(3)]);
 	let main_layout = main_pane.layout::<2>(&main_layout);
 	let list_pane = main_layout[0];
 	let console_pane = main_layout[1];
 
 	// Instance list
+	let mut block = rounded_block().title("Instances");
+	if state.focus == FocusState::List {
+		block = block.border_style(Style::new().green());
+	}
+	let inner = block.inner(list_pane);
+	let item_width = inner.width as usize;
 	let instance_items = state.instances.iter().map(|x| {
-		let is_running = state.running_instances.contains(x);
+		let is_running = state
+			.running_instances
+			.iter()
+			.any(|entry| *entry.instance_id == **x);
+		let runtime = state
+			.running_instances
+			.iter()
+			.find(|entry| *entry.instance_id == **x)
+			.and_then(|entry| entry.runtime());
+		let runtime = runtime.map(format_runtime).unwrap_or_default();
 		let (indicator, indicator_style) = if is_running {
 			(
 				format!("{} ", SPINNER_FRAMES[state.spinner_stage]),
@@ -394,17 +415,17 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 		} else {
 			("○ ".to_owned(), Style::new().dark_gray())
 		};
+		let instance_id = x.to_string();
+		let padding =
+			item_width.saturating_sub(indicator.len() + instance_id.len() + runtime.len());
 		ListItem::new(Line::from(vec![
 			Span::styled(indicator, indicator_style),
-			Span::raw(x.to_string()),
+			Span::raw(instance_id),
+			Span::raw(" ".repeat(padding)),
+			Span::styled(runtime, Style::new().blue()),
 		]))
 	});
 	state.instance_list = state.instance_list.clone().items(instance_items);
-	let mut block = rounded_block().title("Instances");
-	if state.focus == FocusState::List {
-		block = block.border_style(Style::new().green());
-	}
-	let inner = block.inner(list_pane);
 	frame.render_widget(block, list_pane);
 	frame.render_stateful_widget(&state.instance_list, inner, &mut state.instance_list_state);
 
@@ -646,7 +667,7 @@ async fn worker_thread(
 	paths: Paths,
 	output_tx: Sender<InstanceOutput>,
 	mut task_rx: Receiver<Task>,
-	status_tx: tokio::sync::watch::Sender<Vec<InstanceID>>,
+	status_tx: tokio::sync::watch::Sender<Vec<RunningInstanceEntry>>,
 	mut registry: RunningInstanceRegistry,
 ) {
 	let mut focus = None;
@@ -697,13 +718,13 @@ async fn worker_thread(
 			_ = local_status_interval.tick() => {
 				let _ = registry.reread();
 				let _ = registry.update_from_plugins(false, &config.plugins, &paths, &mut NoOp).await;
-				status_tx.send_replace(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
+				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
 			_ = remote_status_interval.tick() => {
 				let _ = registry.reread();
 				let _ = registry.update_from_plugins(true, &config.plugins, &paths, &mut NoOp).await;
-				status_tx.send_replace(registry.iter_entries().map(|x| x.instance_id.clone().into()).collect());
+				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
 		}
@@ -776,4 +797,12 @@ impl Filter {
 
 fn rounded_block<'a>() -> Block<'a> {
 	Block::bordered().border_set(symbols::border::ROUNDED)
+}
+
+fn format_runtime(duration: Duration) -> String {
+	let total_seconds = duration.as_secs();
+	let hours = total_seconds / 3600;
+	let minutes = (total_seconds % 3600) / 60;
+	let seconds = total_seconds % 60;
+	format!("{:02}h {:02}m {:02}s", hours, minutes, seconds)
 }

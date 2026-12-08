@@ -1429,6 +1429,8 @@ pub struct InstanceStatus {
 	pub is_java: bool,
 	/// The account that launched the instance, if any
 	pub account: Option<String>,
+	/// The time the instance was launched, as a unix timestamp in seconds
+	pub launch_time: Option<u64>,
 }
 
 def_hook!(

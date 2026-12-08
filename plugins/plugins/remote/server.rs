@@ -867,6 +867,7 @@ async fn get_running_instances(state: State) -> anyhow::Result<Response<Full<Byt
 			is_remote: x.is_remote,
 			is_java: x.is_java,
 			account: x.account.clone(),
+			launch_time: x.launch_time,
 		})
 		.collect();
 	let _ = registry.write();

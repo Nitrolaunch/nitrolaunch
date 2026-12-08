@@ -1,6 +1,7 @@
 use nitro_core::io::files::open_file_append;
 use nitro_core::launch::get_stdio_file_path;
 use nitro_core::{NitroCore, QuickPlayType};
+use nitro_shared::util::utc_timestamp;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -356,6 +357,7 @@ impl InstanceHandle {
 					.to_string_lossy()
 					.to_string(),
 			),
+			launch_time: utc_timestamp().ok(),
 			account: self.account.clone(),
 			is_remote: false,
 		};

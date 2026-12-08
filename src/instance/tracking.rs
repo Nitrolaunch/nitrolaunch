@@ -6,7 +6,7 @@ use std::{
 use anyhow::Context;
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_plugin::hook::hooks::{GetInstanceStatus, GetInstanceStatusArg};
-use nitro_shared::output::NitroOutput;
+use nitro_shared::{output::NitroOutput, util::utc_timestamp};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use sysinfo::{Pid, RefreshKind, System};
@@ -103,6 +103,7 @@ impl RunningInstanceRegistry {
 					is_remote: status.is_remote,
 					is_java: status.is_java,
 					account: status.account.clone(),
+					launch_time: None,
 					stdin_file: None,
 					stdout_file: None,
 				});
@@ -291,12 +292,26 @@ pub struct RunningInstanceEntry {
 	#[serde(default)]
 	#[serde(alias = "user")]
 	pub account: Option<String>,
+	/// The time this instance was launched, UTC timestamp in seconds
+	#[serde(default)]
+	pub launch_time: Option<u64>,
 	/// Whether this instance is running remotely. pid and parent_pid may not be valid locally.
 	#[serde(default)]
 	pub is_remote: bool,
 }
 
 impl RunningInstanceEntry {
+	/// Gets the runtime of this instance, if it has a launch time
+	pub fn runtime(&self) -> Option<Duration> {
+		self.launch_time.and_then(|x| {
+			let now = utc_timestamp().ok()?;
+			if now < x {
+				return None;
+			}
+			Some(Duration::from_secs(now - x))
+		})
+	}
+
 	fn remove_stdio_files(&self, internal_dir: &PathBuf) {
 		let stdio_dir = internal_dir.join("stdio");
 		if let Some(stdin_file) = &self.stdin_file {
