@@ -1,0 +1,24 @@
+[package]
+name = "nitro_test"
+version = "0.32.2"
+description = "Integration tests for Nitrolaunch"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "nitro_test"
+path = "src/main.rs"
+
+[features]
+
+[dependencies]
+anyhow = { workspace = true }
+blake3 = { workspace = true }
+itertools = { workspace = true }
+nitrolaunch = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "fs"] }

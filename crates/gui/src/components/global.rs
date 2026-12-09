@@ -11,10 +11,7 @@ use crate::{
 		},
 		pkg::{diffs::PackageDiffsModal, manual::ManualFilesModal},
 	},
-	ops::{
-		instance::DeleteTemplate,
-		task::Task,
-	},
+	ops::{instance::DeleteTemplate, task::Task},
 	pages::{config::ConfigPage, onboarding::OnboardingModal, settings::SettingsPage},
 	prelude::*,
 	state::{BackEvent, ModalType, use_launcher_data},

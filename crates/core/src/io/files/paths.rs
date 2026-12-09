@@ -70,6 +70,11 @@ impl Paths {
 			project.data_dir().to_owned()
 		};
 
+		Ok(Self::with_dirs(config, data))
+	}
+
+	/// Create a new Paths object without creating any directories. This will use the given config and data directories.
+	pub fn with_dirs(config: PathBuf, data: PathBuf) -> Self {
 		let internal = data.join("internal");
 		let assets = internal.join("assets");
 		let libraries = internal.join("libraries");
@@ -79,7 +84,7 @@ impl Paths {
 		let logs = data.join("logs");
 		let stdio = internal.join("stdio");
 
-		Ok(Paths {
+		Self {
 			config,
 			data,
 			internal,
@@ -90,6 +95,6 @@ impl Paths {
 			auth,
 			logs,
 			stdio,
-		})
+		}
 	}
 }
