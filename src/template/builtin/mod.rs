@@ -33,18 +33,17 @@ pub async fn apply_builtin_component(
 	src_dir: &Path,
 	dest_dir: &Path,
 	apply_mode: ComponentApplyMode,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<TemplateComponent>> {
 	debug_assert_eq!(component.plugin, None);
 
 	if component.format == BUILTIN_FILE_FORMAT.id {
-		file::apply(component, src_dir, dest_dir, apply_mode).await?;
+		file::apply(component, src_dir, dest_dir, apply_mode).await
 	} else if component.format == BUILTIN_JSON_FORMAT.id {
 		json::apply(component, src_dir, dest_dir, apply_mode).await?;
+		Ok(None)
 	} else {
 		bail!("Unknown builtin component format: {}", component.format);
 	}
-
-	Ok(())
 }
 
 /// Removes a builtin component

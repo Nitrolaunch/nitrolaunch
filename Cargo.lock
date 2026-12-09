@@ -5033,7 +5033,6 @@ name = "nitro_test"
 version = "0.32.2"
 dependencies = [
  "anyhow",
- "blake3",
  "itertools 0.11.0",
  "nitrolaunch",
  "serde",
