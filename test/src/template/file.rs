@@ -1,0 +1,619 @@
+use std::collections::HashMap;
+
+use nitrolaunch::{
+	instance_crate::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode},
+	template::builtin::{apply_builtin_component, remove_builtin_component},
+};
+
+use crate::{TestRuntime, assert, assert_eq, assert_file, assert_file_not_exists};
+
+use super::support::{assert_directory_contents, make_component};
+
+pub async fn file_merge_under_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	std::fs::write(target.join("options.txt"), "existing contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::MergeUnder, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.expect("saving a file should return its hash");
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_file(&target.join("options.txt"), "existing contents")?;
+	assert_eq(
+		original.as_ref().map(|x| x.hash.as_str()),
+		Some("SKIPPED"),
+		"merge-under skips existing files",
+	)?;
+	remove_builtin_component(
+		original.as_ref().unwrap(),
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file(&target.join("options.txt"), "existing contents")
+}
+
+pub async fn file_merge_under_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::MergeUnder, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	let no_original = make_component("options.txt", ComponentMergeMode::MergeUnder, "SKIPPED");
+	remove_builtin_component(
+		&component,
+		Some(&no_original),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file_not_exists(&target.join("options.txt"))
+}
+
+pub async fn file_merge_over_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	std::fs::write(target.join("options.txt"), "existing contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::MergeOver, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	assert(original.is_some(), "apply saves the existing file")?;
+	remove_builtin_component(
+		&component,
+		original.as_ref(),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file(&target.join("options.txt"), "existing contents")
+}
+
+pub async fn file_merge_over_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::MergeOver, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file_not_exists(&target.join("options.txt"))
+}
+
+pub async fn file_replace_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	std::fs::write(target.join("options.txt"), "existing contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	assert(original.is_some(), "apply saves the existing file")?;
+	remove_builtin_component(
+		&component,
+		original.as_ref(),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file(&target.join("options.txt"), "existing contents")
+}
+
+pub async fn file_replace_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file_not_exists(&target.join("options.txt"))
+}
+
+pub async fn file_skip_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	std::fs::write(target.join("options.txt"), "existing contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::Skip, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let skipped =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore)
+			.await?
+			.unwrap();
+	assert_file(&target.join("options.txt"), "existing contents")?;
+	assert_eq(
+		skipped.hash.as_str(),
+		"SKIPPED",
+		"skip reports the existing file",
+	)?;
+	remove_builtin_component(
+		&skipped,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file(&target.join("options.txt"), "existing contents")
+}
+
+pub async fn file_skip_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source.join("options.txt"), "template contents")?;
+	let component = make_component("options.txt", ComponentMergeMode::Skip, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	assert_file(&target.join("options.txt"), "template contents")?;
+	let no_original = make_component("options.txt", ComponentMergeMode::Skip, "SKIPPED");
+	remove_builtin_component(
+		&component,
+		Some(&no_original),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file_not_exists(&target.join("options.txt"))
+}
+
+pub async fn directory_merge_under_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&target_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	std::fs::write(target_dir.join("shared.txt"), "existing contents")?;
+	std::fs::write(target_dir.join("old.txt"), "old contents")?;
+	let component = make_component("settings", ComponentMergeMode::MergeUnder, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(original.is_some(), "apply saves the existing directory")?;
+	remove_builtin_component(
+		&component,
+		original.as_ref(),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+		]),
+	)
+}
+
+pub async fn directory_merge_under_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	let component = make_component("settings", ComponentMergeMode::MergeUnder, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(&target_dir, &HashMap::new())
+}
+
+pub async fn directory_merge_over_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&target_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	std::fs::write(target_dir.join("shared.txt"), "existing contents")?;
+	std::fs::write(target_dir.join("old.txt"), "old contents")?;
+	let component = make_component("settings", ComponentMergeMode::MergeOver, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("old.txt", "old contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(original.is_some(), "apply saves the existing directory")?;
+	remove_builtin_component(
+		&component,
+		original.as_ref(),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+		]),
+	)
+}
+
+pub async fn directory_merge_over_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	let component = make_component("settings", ComponentMergeMode::MergeOver, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(&target_dir, &HashMap::new())
+}
+
+pub async fn directory_replace_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&target_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	std::fs::write(target_dir.join("shared.txt"), "existing contents")?;
+	std::fs::write(target_dir.join("old.txt"), "old contents")?;
+	let component = make_component("settings", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(original.is_some(), "apply saves the existing directory")?;
+	remove_builtin_component(
+		&component,
+		original.as_ref(),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+		]),
+	)
+}
+
+pub async fn directory_replace_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	let component = make_component("settings", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(&target_dir, &HashMap::new())
+}
+
+pub async fn directory_skip_existing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&target_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	std::fs::write(target_dir.join("shared.txt"), "existing contents")?;
+	std::fs::write(target_dir.join("old.txt"), "old contents")?;
+	let component = make_component("settings", ComponentMergeMode::Skip, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let skipped =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore)
+			.await?
+			.unwrap();
+	assert_eq(
+		skipped.hash.as_str(),
+		"SKIPPED",
+		"skip reports the existing directory",
+	)?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+		]),
+	)?;
+	remove_builtin_component(
+		&skipped,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "existing contents"),
+			("old.txt", "old contents"),
+		]),
+	)
+}
+
+pub async fn directory_skip_missing(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	let source_dir = source.join("settings");
+	let target_dir = target.join("settings");
+	std::fs::create_dir_all(&source_dir)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(source_dir.join("shared.txt"), "template contents")?;
+	std::fs::write(source_dir.join("new.txt"), "new contents")?;
+	let component = make_component("settings", ComponentMergeMode::Skip, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.unwrap();
+
+	let original =
+		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
+	assert_directory_contents(
+		&target_dir,
+		&HashMap::from([
+			("shared.txt", "template contents"),
+			("new.txt", "new contents"),
+		]),
+	)?;
+	let no_original = make_component("settings", ComponentMergeMode::Skip, "SKIPPED");
+	remove_builtin_component(
+		&component,
+		Some(&no_original),
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_directory_contents(&target_dir, &HashMap::new())
+}

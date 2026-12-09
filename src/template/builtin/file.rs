@@ -80,8 +80,6 @@ async fn store_file(
 	storage_dir: &Path,
 ) -> anyhow::Result<[u8; 32]> {
 	let src = src_dir.join(&component.path);
-	let dest = storage_location(component, storage_dir);
-	let dest_if_dir = dir_storage_location(component, storage_dir);
 	if !src.exists() {
 		bail!("Source file does not exist: {:?}", src);
 	}
@@ -89,6 +87,10 @@ async fn store_file(
 	let is_dir = src.is_dir();
 	let hash = hash_file(&src, is_dir)
 		.with_context(|| format!("Failed to hash file or directory at {:?}", src))?;
+	let mut stored_component = component.clone();
+	stored_component.set_hash_hex(&hash);
+	let dest = storage_location(&stored_component, storage_dir);
+	let dest_if_dir = dir_storage_location(&stored_component, storage_dir);
 
 	if is_dir {
 		if dest_if_dir.exists() {
@@ -155,7 +157,7 @@ async fn restore_file(
 
 	// Save the pretemplate component if it exists
 	let pretemplate_component = if save_pretemplate && dest.exists() {
-		let hash = store_file(component, storage_dir, dest_dir)
+		let hash = store_file(component, dest_dir, storage_dir)
 			.await
 			.with_context(|| format!("Failed to store pretemplate component at {:?}", dest))?;
 		let mut pretemplate_component = component.clone();
@@ -188,21 +190,48 @@ async fn extract_dir(
 	let tar_file = File::open(src)
 		.with_context(|| format!("Failed to open tarball file for component at {:?}", src))?;
 	let mut archive = Archive::new(BufReader::new(tar_file));
-	if merge_mode == ComponentMergeMode::Replace {
+	if merge_mode == ComponentMergeMode::Replace && dest.exists() {
 		tokio::fs::remove_dir_all(dest)
 			.await
 			.with_context(|| format!("Failed to remove existing directory at {:?}", dest))?;
 	}
-	archive.set_overwrite(merge_mode != ComponentMergeMode::MergeUnder);
+	tokio::fs::create_dir_all(dest)
+		.await
+		.with_context(|| format!("Failed to create destination directory at {:?}", dest))?;
 	let src = src.to_owned();
 	let dest = dest.to_owned();
 	tokio::task::spawn_blocking(move || {
-		archive.unpack(&dest).with_context(|| {
-			format!(
-				"Failed to extract tarball for component at {:?} to destination {:?}",
-				src, dest
-			)
-		})
+		for entry in archive
+			.entries()
+			.with_context(|| format!("Failed to read directory archive at {:?}", src))?
+		{
+			let mut entry = entry.with_context(|| {
+				format!("Failed to read entry in directory archive at {:?}", src)
+			})?;
+			let entry_path = entry
+				.path()
+				.with_context(|| format!("Failed to read entry path in {:?}", src))?
+				.into_owned();
+			let mut relative = PathBuf::new();
+			for part in entry_path.components() {
+				match part {
+					std::path::Component::CurDir => {}
+					std::path::Component::Normal(part) => relative.push(part),
+					_ => bail!("Invalid path in directory archive: {:?}", entry_path),
+				}
+			}
+			let target = dest.join(relative);
+			if merge_mode == ComponentMergeMode::MergeUnder
+				&& entry.header().entry_type().is_file()
+				&& target.exists()
+			{
+				continue;
+			}
+			if !entry.unpack_in(&dest)? {
+				bail!("Invalid path in directory archive: {:?}", entry_path);
+			}
+		}
+		Ok::<_, anyhow::Error>(())
 	})
 	.await??;
 

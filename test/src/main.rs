@@ -18,7 +18,7 @@ macro_rules! run_test {
 		print!("Running test: {}", stringify!($test));
 		let runtime = TestRuntime::new(stringify!($test)).expect("Failed to create test runtime");
 		if let Err(error) = $test(&runtime).await {
-			eprintln!("  FAIL: {error:?}");
+			println!("  FAIL\n{error:?}");
 			FAILURE.store(true, std::sync::atomic::Ordering::SeqCst);
 		} else {
 			println!("  PASS");
@@ -30,9 +30,22 @@ macro_rules! run_test {
 async fn main() -> ExitCode {
 	println!("Running tests...");
 	run_test!(general::test_create);
-	run_test!(template::test_file_component_applies_nested_file);
-	run_test!(template::test_file_component_skips_existing_file);
-	run_test!(template::test_file_component_removes_applied_file);
+	run_test!(template::file_merge_under_existing);
+	run_test!(template::file_merge_under_missing);
+	run_test!(template::file_merge_over_existing);
+	run_test!(template::file_merge_over_missing);
+	run_test!(template::file_replace_existing);
+	run_test!(template::file_replace_missing);
+	run_test!(template::file_skip_existing);
+	run_test!(template::file_skip_missing);
+	run_test!(template::directory_merge_under_existing);
+	run_test!(template::directory_merge_under_missing);
+	run_test!(template::directory_merge_over_existing);
+	run_test!(template::directory_merge_over_missing);
+	run_test!(template::directory_replace_existing);
+	run_test!(template::directory_replace_missing);
+	run_test!(template::directory_skip_existing);
+	run_test!(template::directory_skip_missing);
 
 	if FAILURE.load(std::sync::atomic::Ordering::SeqCst) {
 		println!("Some tests failed");
@@ -52,6 +65,9 @@ impl TestRuntime {
 		let test_name = test_name.replace("::", "/");
 		let dir = std::env::current_dir()?.join("nitro_test");
 		let test_dir = dir.join(test_name);
+		if test_dir.exists() {
+			std::fs::remove_dir_all(&test_dir)?;
+		}
 		let paths = Paths::with_dirs(test_dir.join("config"), test_dir.join("data"));
 
 		std::fs::create_dir_all(&paths.internal)?;
@@ -98,6 +114,17 @@ fn assert_file_exists(path: &std::path::Path) -> anyhow::Result<()> {
 	if !path.exists() {
 		Err(anyhow::anyhow!(
 			"Assertion failed: File does not exist: {}",
+			path.display()
+		))
+	} else {
+		Ok(())
+	}
+}
+
+fn assert_file_not_exists(path: &std::path::Path) -> anyhow::Result<()> {
+	if path.exists() {
+		Err(anyhow::anyhow!(
+			"Assertion failed: File exists: {}",
 			path.display()
 		))
 	} else {
