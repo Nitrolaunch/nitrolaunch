@@ -85,6 +85,7 @@ members = [
 	"plugins/plugins/stats",
 	"plugins/plugins/webtools",
 	"plugins/plugins/zulu",
+	"test"
 ]
 
 [features]

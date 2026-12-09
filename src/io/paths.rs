@@ -51,9 +51,32 @@ impl Paths {
 
 	/// Create the paths without creating any directories
 	pub fn new_no_create() -> anyhow::Result<Self> {
-		let core_paths = nitro_core::Paths::new().context("Failed to create core paths")?;
+		let core_paths =
+			nitro_core::Paths::new_no_create().context("Failed to create core paths")?;
 		let data = core_paths.data.clone();
 
+		let addons = core_paths.internal.join("addons");
+		let pkg_cache = core_paths.internal.join("pkg");
+		let pkg_index_cache = pkg_cache.join("index");
+		let logs = data.join("logs");
+		let plugins = data.join("plugins");
+
+		Ok(Self {
+			config: core_paths.config.clone(),
+			data: core_paths.data.clone(),
+			internal: core_paths.internal.clone(),
+			core: core_paths,
+			addons,
+			pkg_cache,
+			pkg_index_cache,
+			logs,
+			plugins,
+		})
+	}
+
+	/// Create a new Paths object without creating any directories. This will use the given config and data directories.
+	pub fn with_dirs(config: PathBuf, data: PathBuf) -> Self {
+		let core_paths = nitro_core::Paths::with_dirs(config.clone(), data.clone());
 		let internal = data.join("internal");
 		let addons = internal.join("addons");
 		let pkg_cache = internal.join("pkg");
@@ -61,16 +84,16 @@ impl Paths {
 		let logs = data.join("logs");
 		let plugins = data.join("plugins");
 
-		Ok(Paths {
-			config: core_paths.config.clone(),
+		Self {
+			config,
 			data,
-			core: core_paths,
 			internal,
+			core: core_paths,
 			addons,
 			pkg_cache,
 			pkg_index_cache,
 			logs,
 			plugins,
-		})
+		}
 	}
 }

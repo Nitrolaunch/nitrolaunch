@@ -15,7 +15,7 @@ use nitro_shared::{
 /// Applying and resolving templates on instances
 pub mod apply;
 /// Built-in template components
-mod builtin;
+pub mod builtin;
 /// Installing and launching proxies on templates
 pub mod proxy;
 

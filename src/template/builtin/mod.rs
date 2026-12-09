@@ -10,7 +10,7 @@ mod file;
 mod json;
 mod structured;
 
-pub fn extract_builtin_components(
+pub(crate) fn extract_builtin_components(
 	components: &[TemplateComponent],
 ) -> (Vec<TemplateComponent>, Vec<TemplateComponent>) {
 	let mut builtin_components = Vec::new();
