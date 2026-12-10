@@ -134,6 +134,42 @@ pub fn grab_json<'a>(
 	Some(current)
 }
 
+pub fn hash_json(value: &serde_json::Value) -> [u8; 32] {
+	let mut hasher = blake3::Hasher::new();
+	hash_json_impl(value, &mut hasher);
+	hasher.finalize().into()
+}
+
+fn hash_json_impl(value: &serde_json::Value, hasher: &mut blake3::Hasher) {
+	match value {
+		serde_json::Value::Null => {
+			hasher.update(b"null");
+		}
+		serde_json::Value::Bool(b) => {
+			hasher.update(if *b { b"true" } else { b"false" });
+		}
+		serde_json::Value::Number(n) => {
+			hasher.update(n.to_string().as_bytes());
+		}
+		serde_json::Value::String(s) => {
+			hasher.update(s.as_bytes());
+		}
+		serde_json::Value::Array(arr) => {
+			for item in arr {
+				hash_json_impl(item, hasher);
+			}
+		}
+		serde_json::Value::Object(map) => {
+			let mut keys: Vec<_> = map.keys().collect();
+			keys.sort();
+			for key in keys {
+				hasher.update(key.as_bytes());
+				hash_json_impl(&map[key], hasher);
+			}
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use serde_json::json;
