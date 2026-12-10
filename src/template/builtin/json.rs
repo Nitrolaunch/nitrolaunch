@@ -8,7 +8,7 @@ use nitro_instance::template::{ComponentApplyMode, ComponentMergeMode, TemplateC
 use nitro_shared::io::check_path;
 
 use crate::template::builtin::structured::{
-	apply_json_at_path, empty_json_for_path, grab_json, parse_structured_path,
+	apply_json_at_path, empty_json_for_path, grab_json, hash_json, parse_structured_path,
 };
 
 pub async fn apply(
@@ -36,8 +36,11 @@ pub async fn apply(
 					)
 				})?
 				.clone();
+			let hash = hash_json(&component_data);
+			let mut component = component.clone();
+			component.set_hash_hex(&hash);
 
-			let bucket_path = json_bucket_path(component, dest_dir)?;
+			let bucket_path = json_bucket_path(&component, dest_dir)?;
 			let _ = create_leading_dirs_async(&bucket_path).await;
 			let mut bucket = read_json_bucket(&bucket_path)?;
 			if let Some(existing) = bucket.get(&component.hash)
