@@ -30,6 +30,7 @@ fn main() -> anyhow::Result<()> {
 		runtime.block_on(async {
 			match cli.subcommand {
 				Subcommand::Version { version } => cleanup_version(&data_dir, &version).await,
+				Subcommand::UnusedVersions => cleanup_unused_versions(&data_dir).await,
 				Subcommand::Addons => cleanup_addons(&data_dir).await,
 				Subcommand::FabricCache => cleanup_fabric_cache(&data_dir).await,
 				Subcommand::Skins => {
@@ -66,6 +67,8 @@ enum Subcommand {
 		/// The Minecraft version
 		version: String,
 	},
+	#[command(about = "Remove Minecraft versions and assets that aren't used by any instance")]
+	UnusedVersions,
 	#[command(about = "Remove unused versions of addons for packages")]
 	Addons,
 	#[command(about = "Remove Fabric mod caches")]
@@ -138,6 +141,85 @@ async fn cleanup_version(data_dir: &Path, version: &str) -> anyhow::Result<()> {
 	cprintln!("<s><g>Done.");
 
 	Ok(())
+}
+
+async fn cleanup_unused_versions(data_dir: &Path) -> anyhow::Result<()> {
+	let indexes_dir = data_dir.join("internal/assets/indexes");
+	let mut available_versions = HashSet::new();
+	for entry in indexes_dir
+		.read_dir()
+		.context("Failed to read asset index directory")?
+	{
+		let entry = entry?;
+		if !entry.file_type()?.is_file() {
+			continue;
+		}
+		if let Some(file_stem) = entry.path().file_stem() {
+			available_versions.insert(file_stem.to_string_lossy().to_string());
+		}
+	}
+
+	let mut lockfile_paths = Vec::new();
+	let backup_lock_dir = data_dir.join("internal/lock/instances");
+	if backup_lock_dir.exists() {
+		for entry in backup_lock_dir.read_dir()? {
+			let entry = entry?;
+			if entry.file_type()?.is_file() {
+				lockfile_paths.push(entry.path());
+			}
+		}
+	}
+
+	let instances_dir = data_dir.join("instances");
+	if instances_dir.exists() {
+		for entry in instances_dir.read_dir()? {
+			let entry = entry?;
+			for possible_dir in [".minecraft", "."] {
+				let lockfile = entry.path().join(possible_dir).join("nitro_lock.json");
+				if lockfile.is_file() {
+					lockfile_paths.push(lockfile);
+				}
+			}
+		}
+	}
+
+	let mut used_versions = HashSet::new();
+	for path in lockfile_paths {
+		let lockfile = InstanceLockfile::open(&path)
+			.with_context(|| format!("Failed to read instance lockfile at {}", path.display()))?;
+		if let Some(version) = lockfile.get_minecraft_version() {
+			used_versions.insert(version.clone());
+		}
+	}
+
+	let unused_versions = find_unused_versions(&available_versions, &used_versions);
+	if unused_versions.is_empty() {
+		println!("No unused Minecraft versions found.");
+		return Ok(());
+	}
+
+	cprintln!(
+		"<s>Removing {} unused Minecraft versions...",
+		unused_versions.len()
+	);
+	for version in unused_versions {
+		cprintln!("<s>Removing version {version}...");
+		let _ = cleanup_version(data_dir, &version).await;
+	}
+
+	Ok(())
+}
+
+fn find_unused_versions(
+	available_versions: &HashSet<String>,
+	used_versions: &HashSet<String>,
+) -> Vec<String> {
+	let mut unused_versions: Vec<_> = available_versions
+		.difference(used_versions)
+		.cloned()
+		.collect();
+	unused_versions.sort();
+	unused_versions
 }
 
 async fn cleanup_addons(data_dir: &Path) -> anyhow::Result<()> {
