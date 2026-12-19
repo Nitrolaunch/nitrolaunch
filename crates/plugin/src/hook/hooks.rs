@@ -5,7 +5,7 @@ use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentFormat, ComponentMergeMode, TemplateComponent,
+	ComponentApplyMode, ComponentFormat, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
@@ -1538,4 +1538,24 @@ pub struct RemoveComponentsArg {
 pub struct RemoveComponentsResult {
 	/// The components that were successfully removed
 	pub successful_components: Vec<TemplateComponent>,
+}
+
+def_hook!(
+	DiscoverComponents,
+	"discover_components",
+	"Hook for discovering components in an instance",
+	DiscoverComponentsArg,
+	Vec<DiscoveredComponent>,
+	1,
+);
+
+/// Argument for the DiscoverComponents hook
+#[derive(Serialize, Deserialize)]
+pub struct DiscoverComponentsArg {
+	/// The path to discover components under. If empty, operates at the root.
+	pub path: String,
+	/// The instance's configuration
+	pub config: InstanceConfig,
+	/// The instance directory
+	pub dir: String,
 }

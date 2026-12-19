@@ -4,13 +4,18 @@ use std::{
 };
 
 use anyhow::Context;
-use nitro_config::template::TemplateConfig;
+use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
 use nitro_core::io::{json_from_file, json_to_file};
-use nitro_instance::template::{TEMPLATE_DATA_JSON, TemplateData};
+use nitro_instance::template::{
+	ComponentFormat, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateData,
+};
+use nitro_plugin::hook::hooks::{DiscoverComponents, DiscoverComponentsArg};
 use nitro_shared::{
 	id::TemplateID,
 	output::{MessageContents, NitroOutput},
 };
+
+use crate::{io::paths::Paths, plugin::PluginManager};
 
 /// Applying and resolving templates on instances
 pub mod apply;
@@ -151,4 +156,34 @@ pub fn load_templates(
 	}
 
 	Ok(templates)
+}
+
+/// Discovers components in an instance under the given path
+pub async fn discover_components(
+	format: &ComponentFormat,
+	path: &str,
+	instance_dir: &Path,
+	config: &InstanceConfig,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<Vec<DiscoveredComponent>> {
+	if let Some(plugin) = &format.plugin {
+		let arg = DiscoverComponentsArg {
+			path: path.to_string(),
+			config: config.clone(),
+			dir: instance_dir.to_string_lossy().to_string(),
+		};
+
+		let result = plugins
+			.call_hook_on_plugin(DiscoverComponents, plugin, &arg, paths, o)
+			.await?;
+		if let Some(result) = result {
+			result.result(o).await
+		} else {
+			Ok(Vec::new())
+		}
+	} else {
+		builtin::discover_builtin_components(&format.id, path, instance_dir)
+	}
 }

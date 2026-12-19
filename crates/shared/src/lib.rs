@@ -31,7 +31,7 @@ pub mod uuid;
 /// Tools for dealing with version patterns
 pub mod versions;
 
-use std::{fmt::Display, str::FromStr};
+use std::{fmt::Display, ops::Range, str::FromStr};
 
 use anyhow::anyhow;
 #[cfg(feature = "schema")]
@@ -173,6 +173,21 @@ pub mod later {
 	}
 }
 
+/// Extension trait for string slices to get substrings
+pub trait SubstringExt {
+	/// Gets a substring of the string slice without panicking on out-of-bounds ranges. Out-of-bounds ranges will be clamped to the string slice's bounds.
+	fn substring(&self, range: Range<usize>) -> &str;
+}
+
+impl SubstringExt for str {
+	fn substring(&self, range: Range<usize>) -> &str {
+		let len = self.len();
+		let start = range.start.min(len);
+		let end = range.end.min(len);
+		&self[start..end]
+	}
+}
+
 /// An icon available in the CLI or GUI
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -216,6 +231,7 @@ pub enum NitroIcon {
 	Ellipsis,
 	Error,
 	Feather,
+	File,
 	FileCross,
 	Filter,
 	Folder,
