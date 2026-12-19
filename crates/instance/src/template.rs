@@ -5,7 +5,7 @@ use std::{
 };
 
 use nitro_config::template::TemplateConfig;
-use nitro_shared::id::TemplateID;
+use nitro_shared::{NitroIcon, id::TemplateID};
 use serde::{Deserialize, Serialize};
 
 /// The name of the template data file inside a template
@@ -152,30 +152,43 @@ impl PartialEq for TemplateComponent {
 
 impl Eq for TemplateComponent {}
 
-/// Component actualized / found in an instance
+/// Component that was found in an instance or storage. Represents a preview of the component.
 #[derive(Serialize, Deserialize, Clone)]
-pub struct InstanceComponent {
+pub struct DiscoveredComponent {
 	/// Path to the component, interpreted however the format of the component wants
 	pub path: String,
 	/// Display name of the component
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub name: Option<String>,
-	/// Children of this component
-	pub children: Vec<String>,
+	/// Standardized icon for this component
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub icon: Option<NitroIcon>,
+	/// A short preview of the contents of the component, if applicable and easily describable.
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub preview: Option<String>,
+	/// Whether this component has subcomponents
+	pub has_children: bool,
+	/// Whether this component can be included or is just a branch for discovery
+	pub is_usable: bool,
 }
 
-impl InstanceComponent {
-	/// Creates a new InstanceComponent with the given path and no children
+impl DiscoveredComponent {
+	/// Creates a new DiscoveredComponent with the given path
 	pub fn new(path: String) -> Self {
 		Self {
 			path,
 			name: None,
-			children: Vec::new(),
+			icon: None,
+			preview: None,
+			has_children: false,
+			is_usable: true,
 		}
 	}
 
-	/// Converts this InstanceComponent into a TemplateComponent with the given format, plugin, and hash
+	/// Converts this DiscoveredComponent into a TemplateComponent with the given format, plugin, and hash
 	pub fn to_template_component(
 		&self,
 		format: String,
@@ -203,13 +216,13 @@ impl InstanceComponent {
 	}
 }
 
-impl PartialEq for InstanceComponent {
+impl PartialEq for DiscoveredComponent {
 	fn eq(&self, other: &Self) -> bool {
 		self.path == other.path
 	}
 }
 
-impl Eq for InstanceComponent {}
+impl Eq for DiscoveredComponent {}
 
 /// A format for a component
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]

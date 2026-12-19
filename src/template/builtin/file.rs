@@ -7,9 +7,10 @@ use std::{
 use anyhow::{Context, bail};
 use nitro_core::io::files::{create_leading_dirs, create_leading_dirs_async};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentLocation, ComponentMergeMode, TemplateComponent,
+	ComponentApplyMode, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
+	TemplateComponent,
 };
-use nitro_shared::io::check_path;
+use nitro_shared::{NitroIcon, io::check_path, java_args::MemoryNum};
 use tar::Archive;
 
 /// Special hash for pretemplate components that were skipped and not stored.
@@ -585,6 +586,67 @@ fn hash(path: &Path, hasher: &mut blake3::Hasher, is_dir: bool) -> anyhow::Resul
 		// TODO: We need to also include metadata like permissions, (timestamps not needed) in a way that is consistent across platforms
 	}
 	Ok(())
+}
+
+pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<DiscoveredComponent>> {
+	let path = if path.is_empty() {
+		dir.to_owned()
+	} else {
+		dir.join(path)
+	};
+	if !path.exists() || !path.is_dir() {
+		return Ok(Vec::new());
+	}
+
+	let mut out = Vec::new();
+	for entry in path.read_dir()? {
+		let Ok(entry) = entry else {
+			continue;
+		};
+		let Ok(file_type) = entry.file_type() else {
+			continue;
+		};
+		let icon = if file_type.is_dir() {
+			NitroIcon::Folder
+		} else {
+			NitroIcon::File
+		};
+
+		let path = entry.path();
+		let name = path
+			.file_name()
+			.unwrap_or_default()
+			.to_string_lossy()
+			.to_string();
+		let path = path
+			.strip_prefix(dir)
+			.unwrap_or_else(|_| Path::new(&name))
+			.to_string_lossy()
+			.to_string();
+		let has_children = file_type.is_dir();
+
+		let preview = if file_type.is_file() {
+			entry
+				.metadata()
+				.ok()
+				.map(|x| MemoryNum::from_bytes(x.len() as usize).nicefy().to_string())
+		} else {
+			None
+		};
+
+		out.push(DiscoveredComponent {
+			path,
+			name: Some(name),
+			icon: Some(icon),
+			preview,
+			has_children,
+			is_usable: !file_type.is_dir(),
+		});
+	}
+
+	out.sort_by_key(|x| (!x.has_children, x.name.clone()));
+
+	Ok(out)
 }
 
 fn storage_location(component: &TemplateComponent, storage_dir: &Path) -> PathBuf {

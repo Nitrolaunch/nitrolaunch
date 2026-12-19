@@ -2,8 +2,7 @@ use std::path::Path;
 
 use anyhow::bail;
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentLocation,
-	TemplateComponent,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentLocation, DiscoveredComponent, TemplateComponent,
 };
 
 mod file;
@@ -72,4 +71,19 @@ pub async fn remove_builtin_component(
 	}
 
 	Ok(())
+}
+
+/// Discovers builtin components in an instance
+pub fn discover_builtin_components(
+	format: &str,
+	path: &str,
+	dir: &Path,
+) -> anyhow::Result<Vec<DiscoveredComponent>> {
+	if format == BUILTIN_FILE_FORMAT.id {
+		file::discover_components(path, dir)
+	} else if format == BUILTIN_JSON_FORMAT.id {
+		json::discover_components(path, dir)
+	} else {
+		bail!("Unknown builtin component format: {}", format);
+	}
 }

@@ -4,8 +4,10 @@ use anyhow::{Context, bail};
 use nitro_core::io::{
 	files::create_leading_dirs_async, json_from_file, json_to_file, json_to_file_pretty,
 };
-use nitro_instance::template::{ComponentApplyMode, ComponentMergeMode, TemplateComponent};
-use nitro_shared::io::check_path;
+use nitro_instance::template::{
+	ComponentApplyMode, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+};
+use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
 	apply_json_at_path, empty_json_for_path, grab_json, hash_json, parse_structured_path,
@@ -26,6 +28,9 @@ pub async fn apply(
 	match apply_mode {
 		ComponentApplyMode::Save => {
 			let src = src_dir.join(location_parts);
+			if src.is_dir() {
+				bail!("Cannot save JSON component from directory: {:?}", src);
+			}
 			let src_data: serde_json::Value = json_from_file(&src)
 				.with_context(|| format!("Failed to read JSON component from {:?}", src))?;
 			let component_data = grab_json(&src_data, &json_path)
@@ -102,6 +107,75 @@ pub async fn apply(
 	}
 
 	Ok(())
+}
+
+pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<DiscoveredComponent>> {
+	let path = if path.is_empty() {
+		dir.to_owned()
+	} else {
+		dir.join(path)
+	};
+	if !path.exists() || !path.is_dir() {
+		return Ok(Vec::new());
+	}
+
+	let mut out = Vec::new();
+	for entry in path.read_dir()? {
+		let Ok(entry) = entry else {
+			continue;
+		};
+		let Ok(file_type) = entry.file_type() else {
+			continue;
+		};
+		if file_type.is_file()
+			&& !entry
+				.path()
+				.extension()
+				.map(|x| x == "json")
+				.unwrap_or(false)
+		{
+			continue;
+		}
+		let icon = if file_type.is_dir() {
+			NitroIcon::Folder
+		} else {
+			NitroIcon::CurlyBraces
+		};
+
+		let path = entry.path();
+		let name = path
+			.file_name()
+			.unwrap_or_default()
+			.to_string_lossy()
+			.to_string();
+		let relative_path = path
+			.strip_prefix(dir)
+			.unwrap_or_else(|_| Path::new(&name))
+			.to_string_lossy()
+			.to_string();
+		let has_children = file_type.is_dir();
+
+		let preview = if file_type.is_file() {
+			std::fs::read_to_string(path)
+				.ok()
+				.and_then(|x| x.substring(0..16).to_string().into())
+		} else {
+			None
+		};
+
+		out.push(DiscoveredComponent {
+			path: relative_path,
+			name: Some(name),
+			icon: Some(icon),
+			preview,
+			has_children,
+			is_usable: !file_type.is_dir(),
+		});
+	}
+
+	out.sort_by_key(|x| (!x.has_children, x.name.clone()));
+
+	Ok(out)
 }
 
 fn json_bucket_path(component: &TemplateComponent, storage_dir: &Path) -> anyhow::Result<PathBuf> {
