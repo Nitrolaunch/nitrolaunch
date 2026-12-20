@@ -126,12 +126,16 @@ pub fn load_templates(
 			if !file_type.is_dir() {
 				continue;
 			}
-			let Ok(template) = Template::load(&entry.path()) else {
-				o.display(MessageContents::Warning(format!(
-					"Failed to load template from {:?}, skipping",
-					entry.path()
-				)));
-				continue;
+			let template = match Template::load(&entry.path()) {
+				Ok(template) => template,
+				Err(err) => {
+					o.display(MessageContents::Warning(format!(
+						"Failed to load template from {:?}, skipping: {:?}",
+						entry.path(),
+						err
+					)));
+					continue;
+				}
 			};
 			templates.insert(template.id().clone(), template);
 		}
