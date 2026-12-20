@@ -107,6 +107,7 @@ struct State {
 	focus: Focus,
 	path: String,
 	components: Vec<DiscoveredComponent>,
+	component_selection_stack: Vec<usize>,
 	cache: HashMap<ComponentPath, Arc<Vec<DiscoveredComponent>>>,
 	loading_path: Option<ComponentPath>,
 }
@@ -149,6 +150,7 @@ impl State {
 			focus: Focus::Components,
 			path: String::new(),
 			components: Vec::new(),
+			component_selection_stack: Vec::new(),
 			cache: HashMap::new(),
 			loading_path: None,
 		};
@@ -176,13 +178,12 @@ impl State {
 		if let Some(components) = self.cache.get(&key) {
 			self.components = (**components).clone();
 			self.loading_path = None;
-			self.component_list_state.select_first();
 			return;
 		}
 
 		self.components.clear();
 		self.loading_path = Some(key.clone());
-		let _ = self.task_tx.try_send(Task { format, key });
+		let _ = self.task_tx.try_send(Task::Discover { format, key });
 	}
 
 	fn move_format_selection(&mut self, down: bool) {
@@ -196,6 +197,8 @@ impl State {
 		if selected != current {
 			self.format_list_state.select(Some(selected));
 			self.path.clear();
+			self.component_selection_stack.clear();
+			self.component_list_state.select_first();
 			self.fetch_components();
 		}
 	}
@@ -208,6 +211,7 @@ impl State {
 			return;
 		};
 		if component.has_children {
+			self.component_selection_stack.push(index);
 			self.path = component.path.clone();
 			self.component_list_state.select_first();
 			self.fetch_components();
@@ -219,7 +223,8 @@ impl State {
 			return;
 		};
 		self.path = parent;
-		self.component_list_state.select_first();
+		self.component_list_state
+			.select(Some(self.component_selection_stack.pop().unwrap_or(0)));
 		self.fetch_components();
 	}
 }
@@ -265,25 +270,14 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 			state.worker_state = worker_state;
 			should_render = true;
 		}
-		if let Ok((key, result)) = state.results_rx.try_recv() {
+		if let Ok((key, components)) = state.results_rx.try_recv() {
 			if state.loading_path.as_ref() == Some(&key) {
 				state.loading_path = None;
 			}
-			match result {
-				Ok(components) => {
-					let components = Arc::new(components);
-					state.cache.insert(key.clone(), components.clone());
-					if state.current_key().as_ref() == Some(&key) {
-						state.components = (*components).clone();
-						state.component_list_state.select_first();
-					}
-				}
-				Err(error) => {
-					if state.current_key().as_ref() == Some(&key) {
-						state.components.clear();
-						state.worker_state = WorkerState::Error(error);
-					}
-				}
+			let components = Arc::new(components);
+			state.cache.insert(key.clone(), components.clone());
+			if state.current_key().as_ref() == Some(&key) {
+				state.components = (*components).clone();
 			}
 			should_render = true;
 		}
@@ -379,10 +373,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 			components_inner,
 		);
 	} else if state.components.is_empty() {
-		frame.render_widget(
-			Paragraph::new("No components found at this path").centered(),
-			components_inner,
-		);
+		frame.render_widget(Paragraph::new("Empty").centered(), components_inner);
 	} else {
 		let items = component_items(&state.components, components_inner.width);
 		let components = List::default()
@@ -447,12 +438,14 @@ fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListIt
 	items
 }
 
-struct Task {
-	format: ComponentFormat,
-	key: ComponentPath,
+enum Task {
+	Discover {
+		format: ComponentFormat,
+		key: ComponentPath,
+	},
 }
 
-type ComponentResult = (ComponentPath, Result<Vec<DiscoveredComponent>, String>);
+type ComponentResult = (ComponentPath, Vec<DiscoveredComponent>);
 
 enum WorkerState {
 	Idle,
@@ -470,31 +463,31 @@ async fn worker_thread(
 	mut task_rx: Receiver<Task>,
 	results_tx: Sender<ComponentResult>,
 ) {
-	while let Some(Task { format, key }) = task_rx.recv().await {
+	while let Some(task) = task_rx.recv().await {
 		let _ = state_tx.try_send(WorkerState::Running);
-		let result = nitrolaunch::template::discover_components(
-			&format,
-			&key.path,
-			&instance_dir,
-			&instance_config,
-			&paths,
-			&plugins,
-			&mut NoOp,
-		)
-		.await;
-		let result = match result {
-			Ok(components) => {
-				let _ = state_tx.try_send(WorkerState::Success);
-				Ok(components)
+		match task {
+			Task::Discover { format, key } => {
+				let result = nitrolaunch::template::discover_components(
+					&format,
+					&key.path,
+					&instance_dir,
+					&instance_config,
+					&paths,
+					&plugins,
+					&mut NoOp,
+				)
+				.await;
+				match result {
+					Ok(components) => {
+						let _ = state_tx.try_send(WorkerState::Success);
+						let _ = results_tx.try_send((key, components));
+					}
+					Err(error) => {
+						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+						let _ = results_tx.try_send((key, Vec::new()));
+					}
+				};
 			}
-			Err(error) => {
-				let error = error.to_string();
-				let _ = state_tx.try_send(WorkerState::Error(error.clone()));
-				Err(error)
-			}
-		};
-		if results_tx.send((key, result)).await.is_err() {
-			break;
 		}
 	}
 }
