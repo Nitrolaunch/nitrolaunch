@@ -74,6 +74,7 @@ pub struct TemplateData {
 	/// Configuration for instances using this template
 	pub config: TemplateConfig,
 	/// Registration for components in the template
+	#[serde(default)]
 	pub components: Vec<TemplateComponent>,
 }
 
