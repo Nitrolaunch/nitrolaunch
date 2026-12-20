@@ -25,116 +25,6 @@ use crate::prompt::get_key;
 /// A nice colored bullet point for terminal output
 pub const HYPHEN_POINT: &str = cstr!("<k!> - </k!>");
 
-/// A star icon
-pub const STAR: &str = "\u{2605}";
-/// A package icon
-pub const PACKAGE: &str = "\u{1F4E6}";
-/// An instance icon
-pub const INSTANCE: &str = "\u{1F4C0}";
-/// A version icon
-pub const VERSION: &str = "\u{1F4C5}";
-/// A loader icon
-pub const LOADER: &str = "\u{1F4E5}";
-/// A check icon
-pub const CHECK: &str = "\u{2713}";
-
-/// Convert a standardized NitroIcon into a compact, non-emoji Unicode symbol.
-pub fn nitro_icon_to_unicode(icon: NitroIcon) -> &'static str {
-	match icon {
-		NitroIcon::AngleDown | NitroIcon::ArrowDown => "↓",
-		NitroIcon::AngleLeft | NitroIcon::ArrowLeft => "←",
-		NitroIcon::AngleRight | NitroIcon::ArrowRight => "→",
-		NitroIcon::Animal => "♞",
-		NitroIcon::Asterisk => "*",
-		NitroIcon::Audio | NitroIcon::Microphone => "♪",
-		NitroIcon::Book => "▤",
-		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight => "□",
-		NitroIcon::BoxPlus | NitroIcon::Plus => "+",
-		NitroIcon::Building => "▥",
-		NitroIcon::Burger | NitroIcon::Menu => "≡",
-		NitroIcon::Bus => "▰",
-		NitroIcon::Chair => "⊥",
-		NitroIcon::Check | NitroIcon::CheckboxFill => "✓",
-		NitroIcon::Checkbox => "□",
-		NitroIcon::Connections => "⌘",
-		NitroIcon::Controller => "⌖",
-		NitroIcon::Copy => "▣",
-		NitroIcon::Couch => "▱",
-		NitroIcon::Cross | NitroIcon::FileCross => "x",
-		NitroIcon::CurlyBraces => "{}",
-		NitroIcon::Cycle | NitroIcon::Refresh => "↻",
-		NitroIcon::Delete | NitroIcon::Trash => "⌫",
-		NitroIcon::Diagram => "⌗",
-		NitroIcon::Dice => "⚄",
-		NitroIcon::Download => "↓",
-		NitroIcon::Dumbbell => "╪",
-		NitroIcon::Edit => "✎",
-		NitroIcon::Ellipsis => "…",
-		NitroIcon::Error => "!",
-		NitroIcon::Feather => "🪶",
-		NitroIcon::File => "🗅",
-		NitroIcon::Filter => "▽",
-		NitroIcon::Folder => "🗀",
-		NitroIcon::Font | NitroIcon::Text => "T",
-		NitroIcon::Fork => "⑂",
-		NitroIcon::Fullscreen => "⛶",
-		NitroIcon::Gear => "⚙",
-		NitroIcon::Globe => "◎",
-		NitroIcon::Graph => "⌁",
-		NitroIcon::Grid => "▦",
-		NitroIcon::Hashtag => "#",
-		NitroIcon::Heart => "♡",
-		NitroIcon::Helmet => "◖",
-		NitroIcon::Home => "⌂",
-		NitroIcon::Honeycomb => "⬡",
-		NitroIcon::Info => "i",
-		NitroIcon::Jigsaw => "⊞",
-		NitroIcon::Key => "⚿",
-		NitroIcon::Language => "文",
-		NitroIcon::Lightning => "ϟ",
-		NitroIcon::Link => "↗",
-		NitroIcon::LinkBroken => "↛",
-		NitroIcon::Lock => "▣",
-		NitroIcon::LockOpen => "▢",
-		NitroIcon::Login => "⇥",
-		NitroIcon::Logo => "N",
-		NitroIcon::Logout => "⇤",
-		NitroIcon::ManRun => "↗",
-		NitroIcon::ManWalk => "↝",
-		NitroIcon::MapPin | NitroIcon::Pin => "⌖",
-		NitroIcon::Minecraft => "M",
-		NitroIcon::Minus => "−",
-		NitroIcon::Moon => "☾",
-		NitroIcon::MultipleUsers => "♧",
-		NitroIcon::Notification => "•",
-		NitroIcon::Palette => "◉",
-		NitroIcon::Picture => "▧",
-		NitroIcon::Play => "▷",
-		NitroIcon::Popout => "↗",
-		NitroIcon::Properties => "≡",
-		NitroIcon::QuestionMark => "?",
-		NitroIcon::Rocket => "↗",
-		NitroIcon::Scale => "⚖",
-		NitroIcon::Scroll => "▥",
-		NitroIcon::Search => "⌕",
-		NitroIcon::Server => "▤",
-		NitroIcon::Shuffle => "⤨",
-		NitroIcon::SpeechBubble => "▱",
-		NitroIcon::Speed => "◴",
-		NitroIcon::Spinner => "◌",
-		NitroIcon::Star => "☆",
-		NitroIcon::Stop => "□",
-		NitroIcon::Sun => "☼",
-		NitroIcon::Sword => "†",
-		NitroIcon::Tag => "◇",
-		NitroIcon::TextAlignCenter => "≡",
-		NitroIcon::Upload => "↑",
-		NitroIcon::User => "♙",
-		NitroIcon::Warning => "⚠",
-		NitroIcon::Window => "▣",
-	}
-}
-
 const SPINNER_INTERVAL_MS: u64 = 300;
 
 /// Terminal NitroOutput
@@ -779,6 +669,257 @@ pub fn format_instance_stdout_line(line: &str) -> Cow<'_, str> {
 	}
 }
 
+pub fn icon(icon: NitroIcon) -> &'static str {
+	let mode = IO_CONFIG
+		.get_string("cli_icons")
+		.unwrap_or("unicode".into());
+
+	match mode.as_str() {
+		"unicode" => unicode_icon(icon),
+		"emoji" => emoji_icon(icon),
+		"nerdfont" => nerdfont_icon(icon),
+		_ => " ",
+	}
+}
+
+fn unicode_icon(icon: NitroIcon) -> &'static str {
+	match icon {
+		NitroIcon::AngleDown | NitroIcon::ArrowDown => "↓",
+		NitroIcon::AngleLeft | NitroIcon::ArrowLeft => "←",
+		NitroIcon::AngleRight | NitroIcon::ArrowRight => "→",
+		NitroIcon::Animal => "♞",
+		NitroIcon::Asterisk => "*",
+		NitroIcon::Audio | NitroIcon::Microphone => "♪",
+		NitroIcon::Book => "▤",
+		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight => "⬡",
+		NitroIcon::BoxPlus | NitroIcon::Plus => "+",
+		NitroIcon::Building => "▥",
+		NitroIcon::Burger | NitroIcon::Menu => "≡",
+		NitroIcon::Bus => "▰",
+		NitroIcon::Chair => "⊥",
+		NitroIcon::Check | NitroIcon::CheckboxFill => "✓",
+		NitroIcon::Checkbox => "□",
+		NitroIcon::Connections => "⌘",
+		NitroIcon::Controller => "⌖",
+		NitroIcon::Copy => "▣",
+		NitroIcon::Couch => "▱",
+		NitroIcon::Cross | NitroIcon::FileCross => "x",
+		NitroIcon::CurlyBraces => "{",
+		NitroIcon::Cycle | NitroIcon::Refresh => "↻",
+		NitroIcon::Delete | NitroIcon::Trash => "⌫",
+		NitroIcon::Diagram => "⌗",
+		NitroIcon::Dice => "⚄",
+		NitroIcon::Download => "↓",
+		NitroIcon::Dumbbell => "╪",
+		NitroIcon::Edit => "✎",
+		NitroIcon::Ellipsis => "…",
+		NitroIcon::Error => "!",
+		NitroIcon::Feather => "/",
+		NitroIcon::File => "🗅",
+		NitroIcon::Filter => "▽",
+		NitroIcon::Folder => "🗀",
+		NitroIcon::Font | NitroIcon::Text => "T",
+		NitroIcon::Fork => "⑂",
+		NitroIcon::Fullscreen => "⛶",
+		NitroIcon::Gear => "⚙",
+		NitroIcon::Globe => "◎",
+		NitroIcon::Graph => "⌁",
+		NitroIcon::Grid => "▦",
+		NitroIcon::Hashtag => "#",
+		NitroIcon::Heart => "♡",
+		NitroIcon::Helmet => "◖",
+		NitroIcon::Home => "⌂",
+		NitroIcon::Honeycomb => "⬡",
+		NitroIcon::Info => "i",
+		NitroIcon::Jigsaw => "⊞",
+		NitroIcon::Key => "⚿",
+		NitroIcon::Language => "文",
+		NitroIcon::Lightning => "ϟ",
+		NitroIcon::Link => "↗",
+		NitroIcon::LinkBroken => "↛",
+		NitroIcon::Lock => "▣",
+		NitroIcon::LockOpen => "▢",
+		NitroIcon::Login => "⇥",
+		NitroIcon::Logo => "N",
+		NitroIcon::Logout => "⇤",
+		NitroIcon::ManRun => "↗",
+		NitroIcon::ManWalk => "↝",
+		NitroIcon::MapPin | NitroIcon::Pin => "⌖",
+		NitroIcon::Minecraft => "M",
+		NitroIcon::Minus => "-",
+		NitroIcon::Moon => "☾",
+		NitroIcon::MultipleUsers => "♧",
+		NitroIcon::Notification => "•",
+		NitroIcon::Palette => "◉",
+		NitroIcon::Picture => "▧",
+		NitroIcon::Play => "▷",
+		NitroIcon::Popout => "↗",
+		NitroIcon::Properties => "≡",
+		NitroIcon::QuestionMark => "?",
+		NitroIcon::Rocket => "↗",
+		NitroIcon::Scale => "⚖",
+		NitroIcon::Scroll => "▥",
+		NitroIcon::Search => "⌕",
+		NitroIcon::Server => "▤",
+		NitroIcon::Shuffle => "⤨",
+		NitroIcon::SpeechBubble => "▱",
+		NitroIcon::Speed => "◴",
+		NitroIcon::Spinner => "◌",
+		NitroIcon::Star => "☆",
+		NitroIcon::Stop => "□",
+		NitroIcon::Sun => "☼",
+		NitroIcon::Sword => "†",
+		NitroIcon::Tag => "◇",
+		NitroIcon::TextAlignCenter => "≡",
+		NitroIcon::Upload => "↑",
+		NitroIcon::User => "♙",
+		NitroIcon::Warning => "⚠",
+		NitroIcon::Window => "▣",
+	}
+}
+
+fn emoji_icon(icon: NitroIcon) -> &'static str {
+	match icon {
+		NitroIcon::Audio | NitroIcon::Microphone => "🎵",
+		NitroIcon::Book => "📖",
+		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight => "📦",
+		NitroIcon::Bus => "🚌",
+		NitroIcon::Check | NitroIcon::CheckboxFill => "✅",
+		NitroIcon::Cross | NitroIcon::FileCross => "❌",
+		NitroIcon::Delete | NitroIcon::Trash => "🗑️",
+		NitroIcon::Download => "⬇️",
+		NitroIcon::Error => "❗",
+		NitroIcon::File => "📄",
+		NitroIcon::Folder => "📁",
+		NitroIcon::Gear => "⚙️",
+		NitroIcon::Globe => "🌐",
+		NitroIcon::Heart => "❤️",
+		NitroIcon::Home => "🏠",
+		NitroIcon::Info => "ℹ️",
+		NitroIcon::Key => "🔑",
+		NitroIcon::Link => "🔗",
+		NitroIcon::Lock => "🔒",
+		NitroIcon::LockOpen => "🔓",
+		NitroIcon::Moon => "🌙",
+		NitroIcon::MultipleUsers => "👥",
+		NitroIcon::Notification => "🔔",
+		NitroIcon::Palette => "🎨",
+		NitroIcon::Picture => "🖼️",
+		NitroIcon::Pin | NitroIcon::MapPin => "📍",
+		NitroIcon::Play => "▶️",
+		NitroIcon::Rocket => "🚀",
+		NitroIcon::Search => "🔍",
+		NitroIcon::Star => "⭐",
+		NitroIcon::Stop => "⏹️",
+		NitroIcon::Sun => "☀️",
+		NitroIcon::Tag => "🏷️",
+		NitroIcon::Upload => "⬆️",
+		NitroIcon::User => "👤",
+		NitroIcon::Warning => "⚠️",
+		_ => unicode_icon(icon),
+	}
+}
+
+fn nerdfont_icon(icon: NitroIcon) -> &'static str {
+	match icon {
+		NitroIcon::AngleDown => "\u{f107}",
+		NitroIcon::AngleLeft => "\u{f104}",
+		NitroIcon::AngleRight => "\u{f105}",
+		NitroIcon::Animal => "\u{f441}",
+		NitroIcon::ArrowDown => "\u{f063}",
+		NitroIcon::ArrowLeft => "\u{f060}",
+		NitroIcon::ArrowRight => "\u{f061}",
+		NitroIcon::Asterisk => "\u{f069}",
+		NitroIcon::Audio | NitroIcon::Microphone => "\u{f001}",
+		NitroIcon::Book => "\u{f02d}",
+		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight | NitroIcon::Honeycomb => {
+			"\u{f1b2}"
+		}
+		NitroIcon::BoxPlus | NitroIcon::Plus => "\u{f0fe}",
+		NitroIcon::Building => "\u{f1ad}",
+		NitroIcon::Bus => "\u{f207}",
+		NitroIcon::Chair => "\u{f6c0}",
+		NitroIcon::Check | NitroIcon::CheckboxFill => "\u{f00c}",
+		NitroIcon::Checkbox => "\u{f096}",
+		NitroIcon::Connections => "\u{f0e8}",
+		NitroIcon::Controller => "\u{f11b}",
+		NitroIcon::Copy => "\u{f0c5}",
+		NitroIcon::Couch => "\u{f4b8}",
+		NitroIcon::Cross | NitroIcon::FileCross => "\u{f00d}",
+		NitroIcon::CurlyBraces => "\u{e60b}",
+		NitroIcon::Cycle | NitroIcon::Refresh => "\u{f021}",
+		NitroIcon::Delete | NitroIcon::Trash => "\u{f1f8}",
+		NitroIcon::Diagram => "\u{f0e8}",
+		NitroIcon::Dice => "\u{f522}",
+		NitroIcon::Download => "\u{f019}",
+		NitroIcon::Dumbbell => "\u{f44b}",
+		NitroIcon::Edit => "\u{f044}",
+		NitroIcon::Ellipsis => "\u{f141}",
+		NitroIcon::Error => "\u{f12a}",
+		NitroIcon::Feather => "\u{f52d}",
+		NitroIcon::File => "\u{f15b}",
+		NitroIcon::Filter => "\u{f0b0}",
+		NitroIcon::Folder => "\u{f07b}",
+		NitroIcon::Font | NitroIcon::Text => "\u{f031}",
+		NitroIcon::Fork => "\u{f126}",
+		NitroIcon::Fullscreen => "\u{f065}",
+		NitroIcon::Gear => "\u{f013}",
+		NitroIcon::Globe => "\u{f0ac}",
+		NitroIcon::Graph => "\u{f201}",
+		NitroIcon::Grid => "\u{f00a}",
+		NitroIcon::Hashtag => "\u{f292}",
+		NitroIcon::Heart => "\u{f004}",
+		NitroIcon::Helmet => "\u{f5c4}",
+		NitroIcon::Home => "\u{f015}",
+		NitroIcon::Info => "\u{f129}",
+		NitroIcon::Jigsaw => "\u{f12e}",
+		NitroIcon::Key => "\u{f084}",
+		NitroIcon::Language => "\u{f1ab}",
+		NitroIcon::Lightning => "\u{f0e7}",
+		NitroIcon::Link => "\u{f0c1}",
+		NitroIcon::LinkBroken => "\u{f127}",
+		NitroIcon::Lock => "\u{f023}",
+		NitroIcon::LockOpen => "\u{f09c}",
+		NitroIcon::Login => "\u{f090}",
+		NitroIcon::Logout => "\u{f08b}",
+		NitroIcon::ManRun => "\u{f70c}",
+		NitroIcon::ManWalk => "\u{f554}",
+		NitroIcon::MapPin | NitroIcon::Pin => "\u{f041}",
+		NitroIcon::Menu | NitroIcon::Burger => "\u{f0c9}",
+		NitroIcon::Minecraft => "\u{f1b2}",
+		NitroIcon::Minus => "\u{f068}",
+		NitroIcon::Moon => "\u{f186}",
+		NitroIcon::MultipleUsers => "\u{f0c0}",
+		NitroIcon::Notification => "\u{f0f3}",
+		NitroIcon::Palette => "\u{f53f}",
+		NitroIcon::Picture => "\u{f03e}",
+		NitroIcon::Play => "\u{f04b}",
+		NitroIcon::Popout => "\u{f08e}",
+		NitroIcon::Properties => "\u{f0c9}",
+		NitroIcon::QuestionMark => "\u{f128}",
+		NitroIcon::Rocket => "\u{f135}",
+		NitroIcon::Scale => "\u{f24e}",
+		NitroIcon::Scroll => "\u{f70e}",
+		NitroIcon::Search => "\u{f002}",
+		NitroIcon::Server => "\u{f233}",
+		NitroIcon::Shuffle => "\u{f074}",
+		NitroIcon::SpeechBubble => "\u{f086}",
+		NitroIcon::Speed => "\u{f624}",
+		NitroIcon::Spinner => "\u{f110}",
+		NitroIcon::Star => "\u{f005}",
+		NitroIcon::Stop => "\u{f04d}",
+		NitroIcon::Sun => "\u{f185}",
+		NitroIcon::Sword => "\u{f71c}",
+		NitroIcon::Tag => "\u{f02b}",
+		NitroIcon::TextAlignCenter => "\u{f037}",
+		NitroIcon::Upload => "\u{f093}",
+		NitroIcon::User => "\u{f007}",
+		NitroIcon::Warning => "\u{f071}",
+		NitroIcon::Window => "\u{f2d0}",
+		_ => unicode_icon(icon),
+	}
+}
+
 /// Wraps a message based on the terminal width
 fn wrap_message(message: &'_ str) -> Cow<'_, str> {
 	let Ok((width, ..)) = crossterm::terminal::size() else {
@@ -865,21 +1006,9 @@ pub fn fit_message_width(message: &str, width: usize) -> Cow<'_, str> {
 	Cow::Owned(out)
 }
 
-/// Get whether icons are enabled
-pub fn icons_enabled() -> bool {
-	IO_CONFIG.get_bool("cli_icons").unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
-
-	#[test]
-	fn test_nitro_icon_to_unicode() {
-		assert_eq!(nitro_icon_to_unicode(NitroIcon::Folder), "🗀");
-		assert_eq!(nitro_icon_to_unicode(NitroIcon::File), "🗅");
-		assert_eq!(nitro_icon_to_unicode(NitroIcon::Check), "✓");
-	}
 
 	#[test]
 	fn test_wrap_empty() {

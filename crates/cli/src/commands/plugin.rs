@@ -8,8 +8,8 @@ use nitrolaunch::plugin::install::get_verified_plugins;
 use nitrolaunch::plugin_crate::plugin::PluginManifest;
 use nitrolaunch::shared::lang::translate::TranslationKey;
 use nitrolaunch::shared::output::{MessageContents, NitroOutput};
-use nitrolaunch::shared::translate;
 use nitrolaunch::shared::versions::parse_single_versioned_string;
+use nitrolaunch::shared::{NitroIcon, translate};
 use reqwest::Client;
 use std::ops::DerefMut;
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use super::CmdData;
 use crate::commands::call_plugin_subcommand;
 use crate::commands::config::{edit_plugins, edit_temp_file};
-use crate::output::{CHECK, HYPHEN_POINT};
+use crate::output::{HYPHEN_POINT, icon};
 
 #[derive(Debug, Subcommand)]
 pub enum PluginSubcommand {
@@ -114,8 +114,9 @@ async fn list(data: &mut CmdData<'_>, raw: bool, loaded: bool) -> anyhow::Result
 			println!("{}", plugin_id);
 		} else if is_loaded {
 			cprintln!(
-				"{}[<s><g>{CHECK}</>] {}</> [<g>Enabled</>]",
+				"{}[<s><g>{}]</> {}</> [<g>Enabled</>]",
 				HYPHEN_POINT,
+				icon(NitroIcon::Check),
 				plugin_id
 			);
 		} else {

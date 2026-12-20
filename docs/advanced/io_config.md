@@ -37,8 +37,8 @@ Path to the data folder, containing instances, plugins, and internal nitro data.
 ### `config_path` - `string`
 Path to the config folder, containing nitro configuration.
 
-### `cli_icons` - `boolean`
-Enables or disables icons for the CLI. Defaults to false.
+### `cli_icons` - `string`, `"unicode" | "emoji" | "nerd" | "off"`
+Chooses the icon style for the CLI. Defaults to `unicode`.
 
 ### `cli_wrap` - `boolean`
 Enables or disables text wrapping for the CLI. Defaults to true.

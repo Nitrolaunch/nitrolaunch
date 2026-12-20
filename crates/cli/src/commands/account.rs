@@ -1,6 +1,6 @@
 use super::CmdData;
 use crate::commands::call_plugin_subcommand;
-use crate::output::{CHECK, HYPHEN_POINT, STAR, icons_enabled};
+use crate::output::{HYPHEN_POINT, icon};
 use crate::prompt::pick_account;
 use anyhow::{Context, bail};
 use itertools::Itertools;
@@ -14,6 +14,7 @@ use nitrolaunch::net_crate::load_from_uri;
 use nitrolaunch::plugin_crate::hook::hooks::{
 	AddSkinRepositories, SearchSkinRepository, SearchSkinRepositoryArg,
 };
+use nitrolaunch::shared::NitroIcon;
 use nitrolaunch::shared::minecraft::{CosmeticState, SkinVariant};
 use nitrolaunch::shared::output::{MessageContents, NitroOutput};
 use reqwest::Client;
@@ -136,11 +137,7 @@ async fn list(data: &mut CmdData<'_>, raw: bool) -> anyhow::Result<()> {
 			if let Some(chosen) = config.accounts.get_chosen_account()
 				&& chosen.get_id() == id
 			{
-				if icons_enabled() {
-					cprint!("<y> {}", STAR);
-				} else {
-					cprint!("<s> (Default)");
-				}
+				cprint!("<y,s> (Default {})", icon(NitroIcon::Star));
 			}
 			println!();
 		}
@@ -300,7 +297,9 @@ async fn cosmetic_list(data: &mut CmdData<'_>, account: Option<String>) -> anyho
 		for skin in skins {
 			let line = cformat!("<m>{}", skin.cosmetic.id);
 			let line = match skin.cosmetic.state {
-				CosmeticState::Active => cformat!("{line} <s,g>{CHECK} Selected"),
+				CosmeticState::Active => {
+					cformat!("{line} <s,g>{} Selected", icon(NitroIcon::Check))
+				}
 				CosmeticState::Inactive => line,
 			};
 			println!("{HYPHEN_POINT}{line}");
@@ -311,7 +310,9 @@ async fn cosmetic_list(data: &mut CmdData<'_>, account: Option<String>) -> anyho
 		for cape in capes {
 			let line = cformat!("<y>{} - {}", cape.alias, cape.cosmetic.id);
 			let line = match cape.cosmetic.state {
-				CosmeticState::Active => cformat!("{line} <s,g>{CHECK} Selected"),
+				CosmeticState::Active => {
+					cformat!("{line} <s,g>{} Selected", icon(NitroIcon::Check))
+				}
 				CosmeticState::Inactive => line,
 			};
 			println!("{HYPHEN_POINT}{line}");
