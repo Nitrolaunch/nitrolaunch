@@ -342,14 +342,9 @@ fn render(frame: &mut Frame, state: &mut State) {
 	frame.render_widget(formats_block, formats_area);
 	let format_items = state.formats.iter().map(|format| {
 		let ico = format.icon.map(icon).unwrap_or("◇");
-		let label = if let Some(plugin) = &format.plugin {
-			format!("{} ({plugin})", format.name)
-		} else {
-			format.name.clone()
-		};
 		ListItem::new(Line::from(vec![
 			Span::raw(format!("{ico} ")),
-			Span::raw(label),
+			Span::raw(format.plural_name.clone()),
 		]))
 	});
 	let formats = List::default()
