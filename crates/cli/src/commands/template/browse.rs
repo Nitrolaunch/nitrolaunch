@@ -24,7 +24,7 @@ use tokio::{
 
 use crate::{
 	commands::CmdData,
-	output::{fit_message_width, nitro_icon_to_unicode},
+	output::{fit_message_width, icon},
 	prompt::{get_key, pick_instance},
 };
 
@@ -347,14 +347,14 @@ fn render(frame: &mut Frame, state: &mut State) {
 	let formats_inner = formats_block.inner(formats_area);
 	frame.render_widget(formats_block, formats_area);
 	let format_items = state.formats.iter().map(|format| {
-		let icon = format.icon.map(nitro_icon_to_unicode).unwrap_or("◇");
+		let ico = format.icon.map(icon).unwrap_or("◇");
 		let label = if let Some(plugin) = &format.plugin {
 			format!("{} ({plugin})", format.name)
 		} else {
 			format.name.clone()
 		};
 		ListItem::new(Line::from(vec![
-			Span::raw(format!("{icon} ")),
+			Span::raw(format!("{ico} ")),
 			Span::raw(label),
 		]))
 	});
@@ -428,18 +428,18 @@ fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListIt
 	let width = width as usize;
 	let mut items = Vec::with_capacity(components.len());
 	for component in components {
-		let icon = component
+		let ico = component
 			.icon
-			.map(nitro_icon_to_unicode)
+			.map(icon)
 			.unwrap_or(if component.has_children { "▸" } else { "·" });
 		let name = component.name.as_deref().unwrap_or(&component.path);
 		let preview = component.preview.as_deref().unwrap_or("");
 		let preview_width = preview.chars().count().min(24).min(width / 3);
-		let name_width = width.saturating_sub(icon.chars().count() + preview_width + 4);
+		let name_width = width.saturating_sub(ico.chars().count() + preview_width + 4);
 		let name = fit_message_width(name, name_width).into_owned();
 		let preview = fit_message_width(preview, preview_width).into_owned();
 		let line = Line::from(vec![
-			Span::raw(format!("{icon} {name} ")),
+			Span::raw(format!("{ico} {name} ")),
 			Span::styled(preview, Style::new().gray()),
 		]);
 		items.push(ListItem::new(line));

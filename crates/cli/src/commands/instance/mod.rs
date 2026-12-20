@@ -17,6 +17,7 @@ use nitrolaunch::instance::update::manager::UpdateSettings;
 use nitrolaunch::instance::update::{InstanceUpdateContext, UpdateFacets};
 use nitrolaunch::io::lock::Lockfile;
 use nitrolaunch::plugin_crate::try_read::LineDecoder;
+use nitrolaunch::shared::NitroIcon;
 use nitrolaunch::shared::id::InstanceID;
 use nitrolaunch::shared::io::config::IO_CONFIG;
 use nitrolaunch::shared::java_args::MemoryNum;
@@ -32,9 +33,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use super::CmdData;
 use crate::commands::call_plugin_subcommand;
 use crate::commands::config::edit_temp_file;
-use crate::output::{
-	HYPHEN_POINT, INSTANCE, LOADER, PACKAGE, VERSION, icons_enabled, instance_stdout_line,
-};
+use crate::output::{HYPHEN_POINT, icon, instance_stdout_line};
 use crate::prompt::{
 	pick_instance, pick_instance_id, pick_instances, pick_loader, pick_minecraft_version, pick_side,
 };
@@ -299,10 +298,7 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 		.get(&id)
 		.with_context(|| format!("Unknown instance '{id}'"))?;
 
-	if icons_enabled() {
-		print!("{} ", INSTANCE);
-	}
-	cprintln!("<s><g>Instance <b>{}", id);
+	cprintln!("{} <s><g>Instance <b>{}", icon(NitroIcon::Box), id);
 
 	cprintln!("<s>Basic Info:");
 	if !instance.original_config().from.is_empty() {
@@ -313,10 +309,11 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 	}
 
 	print_indent();
-	if icons_enabled() {
-		print!("{} ", VERSION);
-	}
-	cprintln!("<s>Version:</s> <g>{}", instance.version());
+	cprintln!(
+		"{} <s>Version:</s> <g>{}",
+		icon(NitroIcon::Tag),
+		instance.version()
+	);
 
 	print_indent();
 	cprint!("<s>Type: ");
@@ -327,16 +324,14 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 	cprintln!();
 
 	print_indent();
-	if icons_enabled() {
-		print!("{} ", LOADER);
-	}
-	cprintln!("<s>Loader:</s> <g>{}", instance.loader());
+	cprintln!(
+		"{} <s>Loader:</s> <g>{}",
+		icon(NitroIcon::BoxDot),
+		instance.loader()
+	);
 
 	print_indent();
-	if icons_enabled() {
-		print!("{} ", PACKAGE);
-	}
-	cprintln!("<s>Packages:");
+	cprintln!("{} <s>Packages:", icon(NitroIcon::Box));
 	for pkg in instance.packages().iter().sorted_by_key(|x| x.req.clone()) {
 		print_indent();
 		cprint!("{}", HYPHEN_POINT);

@@ -1,6 +1,6 @@
 use crate::{
 	commands::{call_plugin_subcommand, config::edit_temp_file},
-	output::{HYPHEN_POINT, INSTANCE, LOADER, PACKAGE, VERSION, icons_enabled},
+	output::{HYPHEN_POINT, icon},
 	prompt::{pick_instance_id, pick_template},
 };
 use std::ops::DerefMut;
@@ -18,7 +18,7 @@ use nitrolaunch::{
 	core::util::versions::MinecraftVersion,
 	plugin_crate::hook::hooks::{DeleteTemplate, SaveTemplateConfigArg},
 	shared::{
-		Side,
+		NitroIcon, Side,
 		output::{MessageContents, NitroOutput},
 	},
 };
@@ -108,17 +108,12 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 		.get(&id)
 		.with_context(|| format!("Unknown template '{id}'"))?;
 
-	if icons_enabled() {
-		print!("{} ", INSTANCE);
-	}
-	cprintln!("<s><g>Template <b>{}", id);
+	cprintln!("{} <s><g>Template <b>{}", icon(NitroIcon::Box), id);
 	if let Some(version) = &template.config().instance.version {
 		print_indent();
-		if icons_enabled() {
-			print!("{} ", VERSION);
-		}
 		cprintln!(
-			"<s>Version:</s> <g>{}",
+			"{} <s>Version:</s> <g>{}",
+			icon(NitroIcon::Tag),
 			MinecraftVersion::from_deser(version)
 		);
 	}
@@ -133,12 +128,9 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 	}
 
 	print_indent();
-	if icons_enabled() {
-		print!("{} ", LOADER);
-	}
 	match &template.config().loader {
 		TemplateLoaderConfiguration::Simple(Some(loader)) => {
-			cprintln!("<s>Loader:</s> <g>{loader}");
+			cprintln!("{} <s>Loader:</s> <g>{loader}", icon(NitroIcon::BoxDot));
 		}
 		TemplateLoaderConfiguration::Full { client, server } => {
 			if let Some(loader) = client {
@@ -152,10 +144,7 @@ async fn info(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()> 
 	}
 
 	print_indent();
-	if icons_enabled() {
-		print!("{} ", PACKAGE);
-	}
-	cprintln!("<s>Packages:");
+	cprintln!("{} <s>Packages:", icon(NitroIcon::Box));
 	cprintln!("   <s>Global Packages:");
 	for pkg in template.config().packages.iter_global() {
 		print_indent();
