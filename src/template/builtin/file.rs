@@ -17,6 +17,28 @@ use tar::Archive;
 /// Used for removal logic later without using extra storage space.
 static SKIPPED_HASH: &str = "SKIPPED";
 
+static FILE_ICON_ASSOCIATIONS: &[(&str, NitroIcon)] = &[
+	("txt", NitroIcon::Text),
+	("json", NitroIcon::CurlyBraces),
+	("xml", NitroIcon::CurlyBraces),
+	("yml", NitroIcon::CurlyBraces),
+	("yaml", NitroIcon::CurlyBraces),
+	("toml", NitroIcon::CurlyBraces),
+	("properties", NitroIcon::Properties),
+	("ini", NitroIcon::Properties),
+	("cfg", NitroIcon::Properties),
+	("conf", NitroIcon::Properties),
+	("zip", NitroIcon::Box),
+	("jar", NitroIcon::Box),
+	("tar", NitroIcon::Box),
+	("gz", NitroIcon::Box),
+	("png", NitroIcon::Picture),
+	("jpg", NitroIcon::Picture),
+	("jpeg", NitroIcon::Picture),
+	("gif", NitroIcon::Picture),
+	("bmp", NitroIcon::Picture),
+];
+
 pub async fn apply(
 	component: &TemplateComponent,
 	src_dir: &Path,
@@ -609,7 +631,17 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		let icon = if file_type.is_dir() {
 			NitroIcon::Folder
 		} else {
-			NitroIcon::File
+			let ext = entry
+				.path()
+				.extension()
+				.unwrap_or_default()
+				.to_string_lossy()
+				.to_string();
+			FILE_ICON_ASSOCIATIONS
+				.into_iter()
+				.find(|(e, _)| e == &ext)
+				.map(|(_, icon)| *icon)
+				.unwrap_or(NitroIcon::File)
 		};
 
 		let path = entry.path();
