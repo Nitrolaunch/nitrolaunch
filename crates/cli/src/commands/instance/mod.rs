@@ -41,9 +41,15 @@ use crate::prompt::{
 use crate::secrets::get_ms_client_id;
 
 mod monitor;
+use crate::commands::template::browse;
 
 #[derive(Debug, Subcommand)]
 pub enum InstanceSubcommand {
+	#[command(about = "Browse components available in an instance")]
+	Browse {
+		/// The instance whose components to browse
+		instance: Option<String>,
+	},
 	#[command(about = "List all instances")]
 	#[clap(alias = "ls")]
 	List {
@@ -202,6 +208,7 @@ pub enum InstanceSubcommand {
 
 pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::Result<()> {
 	match command {
+		InstanceSubcommand::Browse { instance } => browse::run(&mut data, instance).await,
 		InstanceSubcommand::List { raw, side } => list(&mut data, raw, side).await,
 		InstanceSubcommand::Launch {
 			account,

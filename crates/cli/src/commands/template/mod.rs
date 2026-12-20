@@ -23,6 +23,8 @@ use nitrolaunch::{
 	},
 };
 
+pub mod browse;
+
 #[derive(Debug, Subcommand)]
 pub enum TemplateSubcommand {
 	#[command(about = "List all templates")]
@@ -54,10 +56,7 @@ pub enum TemplateSubcommand {
 		new_id: Option<String>,
 	},
 	#[command(about = "Unlink a template from its parents and combine into a single config")]
-	Consolidate {
-		/// The template to consolidate
-		template: Option<String>,
-	},
+	Consolidate { template: Option<String> },
 	#[clap(external_subcommand)]
 	External(Vec<String>),
 }

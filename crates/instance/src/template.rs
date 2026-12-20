@@ -15,6 +15,7 @@ pub static TEMPLATE_DATA_JSON: &str = "template.json";
 pub static BUILTIN_FILE_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| ComponentFormat {
 	id: "file".into(),
 	name: "File".into(),
+	icon: Some(NitroIcon::File),
 	plugin: None,
 	aliases: Vec::new(),
 	merge_modes: {
@@ -40,6 +41,7 @@ pub static BUILTIN_FILE_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| Com
 pub static BUILTIN_JSON_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| ComponentFormat {
 	id: "json".into(),
 	name: "JSON".into(),
+	icon: Some(NitroIcon::CurlyBraces),
 	plugin: None,
 	aliases: Vec::new(),
 	merge_modes: {
@@ -231,6 +233,10 @@ pub struct ComponentFormat {
 	pub id: String,
 	/// Display name of the component format
 	pub name: String,
+	/// Standardized icon for the format
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub icon: Option<NitroIcon>,
 	/// The plugin where the format is from
 	pub plugin: Option<String>,
 	/// Aliases for the format ID, used to make typing easier for users

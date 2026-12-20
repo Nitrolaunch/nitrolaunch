@@ -10,6 +10,7 @@ use itertools::Itertools;
 use nitrolaunch::io::logging::Logger;
 use nitrolaunch::io::paths::Paths;
 use nitrolaunch::pkg_crate::{PkgRequest, PkgRequestSource};
+use nitrolaunch::shared::NitroIcon;
 use nitrolaunch::shared::io::config::IO_CONFIG;
 use nitrolaunch::shared::lang::translate::{TranslationKey, TranslationMap};
 use nitrolaunch::shared::manual_files::{self, ManualFile};
@@ -36,6 +37,103 @@ pub const VERSION: &str = "\u{1F4C5}";
 pub const LOADER: &str = "\u{1F4E5}";
 /// A check icon
 pub const CHECK: &str = "\u{2713}";
+
+/// Convert a standardized NitroIcon into a compact, non-emoji Unicode symbol.
+pub fn nitro_icon_to_unicode(icon: NitroIcon) -> &'static str {
+	match icon {
+		NitroIcon::AngleDown | NitroIcon::ArrowDown => "↓",
+		NitroIcon::AngleLeft | NitroIcon::ArrowLeft => "←",
+		NitroIcon::AngleRight | NitroIcon::ArrowRight => "→",
+		NitroIcon::Animal => "♞",
+		NitroIcon::Asterisk => "*",
+		NitroIcon::Audio | NitroIcon::Microphone => "♪",
+		NitroIcon::Book => "▤",
+		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight => "□",
+		NitroIcon::BoxPlus | NitroIcon::Plus => "+",
+		NitroIcon::Building => "▥",
+		NitroIcon::Burger | NitroIcon::Menu => "≡",
+		NitroIcon::Bus => "▰",
+		NitroIcon::Chair => "⊥",
+		NitroIcon::Check | NitroIcon::CheckboxFill => "✓",
+		NitroIcon::Checkbox => "□",
+		NitroIcon::Connections => "⌘",
+		NitroIcon::Controller => "⌖",
+		NitroIcon::Copy => "▣",
+		NitroIcon::Couch => "▱",
+		NitroIcon::Cross | NitroIcon::FileCross => "x",
+		NitroIcon::CurlyBraces => "{}",
+		NitroIcon::Cycle | NitroIcon::Refresh => "↻",
+		NitroIcon::Delete | NitroIcon::Trash => "⌫",
+		NitroIcon::Diagram => "⌗",
+		NitroIcon::Dice => "⚄",
+		NitroIcon::Download => "↓",
+		NitroIcon::Dumbbell => "╪",
+		NitroIcon::Edit => "✎",
+		NitroIcon::Ellipsis => "…",
+		NitroIcon::Error => "!",
+		NitroIcon::Feather => "🪶",
+		NitroIcon::File => "🗅",
+		NitroIcon::Filter => "▽",
+		NitroIcon::Folder => "🗀",
+		NitroIcon::Font | NitroIcon::Text => "T",
+		NitroIcon::Fork => "⑂",
+		NitroIcon::Fullscreen => "⛶",
+		NitroIcon::Gear => "⚙",
+		NitroIcon::Globe => "◎",
+		NitroIcon::Graph => "⌁",
+		NitroIcon::Grid => "▦",
+		NitroIcon::Hashtag => "#",
+		NitroIcon::Heart => "♡",
+		NitroIcon::Helmet => "◖",
+		NitroIcon::Home => "⌂",
+		NitroIcon::Honeycomb => "⬡",
+		NitroIcon::Info => "i",
+		NitroIcon::Jigsaw => "⊞",
+		NitroIcon::Key => "⚿",
+		NitroIcon::Language => "文",
+		NitroIcon::Lightning => "ϟ",
+		NitroIcon::Link => "↗",
+		NitroIcon::LinkBroken => "↛",
+		NitroIcon::Lock => "▣",
+		NitroIcon::LockOpen => "▢",
+		NitroIcon::Login => "⇥",
+		NitroIcon::Logo => "N",
+		NitroIcon::Logout => "⇤",
+		NitroIcon::ManRun => "↗",
+		NitroIcon::ManWalk => "↝",
+		NitroIcon::MapPin | NitroIcon::Pin => "⌖",
+		NitroIcon::Minecraft => "M",
+		NitroIcon::Minus => "−",
+		NitroIcon::Moon => "☾",
+		NitroIcon::MultipleUsers => "♧",
+		NitroIcon::Notification => "•",
+		NitroIcon::Palette => "◉",
+		NitroIcon::Picture => "▧",
+		NitroIcon::Play => "▷",
+		NitroIcon::Popout => "↗",
+		NitroIcon::Properties => "≡",
+		NitroIcon::QuestionMark => "?",
+		NitroIcon::Rocket => "↗",
+		NitroIcon::Scale => "⚖",
+		NitroIcon::Scroll => "▥",
+		NitroIcon::Search => "⌕",
+		NitroIcon::Server => "▤",
+		NitroIcon::Shuffle => "⤨",
+		NitroIcon::SpeechBubble => "▱",
+		NitroIcon::Speed => "◴",
+		NitroIcon::Spinner => "◌",
+		NitroIcon::Star => "☆",
+		NitroIcon::Stop => "□",
+		NitroIcon::Sun => "☼",
+		NitroIcon::Sword => "†",
+		NitroIcon::Tag => "◇",
+		NitroIcon::TextAlignCenter => "≡",
+		NitroIcon::Upload => "↑",
+		NitroIcon::User => "♙",
+		NitroIcon::Warning => "⚠",
+		NitroIcon::Window => "▣",
+	}
+}
 
 const SPINNER_INTERVAL_MS: u64 = 300;
 
@@ -775,6 +873,13 @@ pub fn icons_enabled() -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn test_nitro_icon_to_unicode() {
+		assert_eq!(nitro_icon_to_unicode(NitroIcon::Folder), "🗀");
+		assert_eq!(nitro_icon_to_unicode(NitroIcon::File), "🗅");
+		assert_eq!(nitro_icon_to_unicode(NitroIcon::Check), "✓");
+	}
 
 	#[test]
 	fn test_wrap_empty() {
