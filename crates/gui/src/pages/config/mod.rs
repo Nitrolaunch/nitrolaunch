@@ -3,11 +3,7 @@ use std::sync::Arc;
 use crate::{
 	components::{
 		dialog::modal::{Modal, ModalButton},
-		input::{
-			control::{ControlSection, ControlledConfig, Controls, filter_control},
-			final_value_owned,
-			tabs::SideTabs,
-		},
+		input::{control::Controls, final_value_owned, tabs::SideTabs},
 	},
 	ops::{
 		ToastedMutation,
@@ -29,6 +25,7 @@ use nitrolaunch::{
 		template::{TemplateConfig, TemplateLoaderConfiguration, TemplatePackageConfiguration},
 	},
 	core::util::versions::MinecraftVersion,
+	plugin_crate::control::{ControlSection, ControlledConfig},
 	shared::{
 		Side,
 		loaders::Loader,
@@ -208,7 +205,7 @@ impl Component for ConfigModal {
 							.filter(|x| {
 								x.controls
 									.iter()
-									.filter(|x| filter_control(x, final_side))
+									.filter(|x| x.is_visible(final_side))
 									.count() > 0
 							})
 							.sorted_by_cached_key(|x| x.name.clone())
