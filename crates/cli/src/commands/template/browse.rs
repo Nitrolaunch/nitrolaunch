@@ -5,10 +5,12 @@ use crossterm::event::KeyCode;
 use nitrolaunch::{
 	config_crate::instance::InstanceConfig,
 	instance_crate::template::{
-		BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentFormat, DiscoveredComponent,
+		ComponentFormat, ComponentInfo, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 	},
-	plugin_crate::hook::hooks::AddComponentFormats,
+	io::paths::Paths,
+	plugin::PluginManager,
 	shared::output::NoOp,
+	template::load_formats,
 };
 use ratatui::{
 	DefaultTerminal, Frame,
@@ -25,10 +27,10 @@ use tokio::{
 use crate::{
 	commands::CmdData,
 	output::{char_width, fit_message_width, icon},
-	prompt::{get_key, pick_instance},
+	prompt::{get_key, pick_instance, pick_template},
 };
 
-pub async fn run(data: &mut CmdData<'_>, instance: Option<String>) -> anyhow::Result<()> {
+pub async fn run_instance(data: &mut CmdData<'_>, instance: Option<String>) -> anyhow::Result<()> {
 	data.ensure_config(false).await?;
 	let instance_id = pick_instance(instance, data.config.get())?;
 
@@ -45,27 +47,48 @@ pub async fn run(data: &mut CmdData<'_>, instance: Option<String>) -> anyhow::Re
 		(instance.config().clone(), dir)
 	};
 
-	let mut formats = vec![
-		(*BUILTIN_FILE_FORMAT).clone(),
-		(*BUILTIN_JSON_FORMAT).clone(),
-	];
-	let plugins = data.config.get().plugins.clone();
-	let plugin_formats = data
-		.config
-		.get_mut()
-		.plugins
-		.call_hook(AddComponentFormats, &(), &data.paths, &mut NoOp)
-		.await?
-		.flatten_all_results(&mut NoOp)
-		.await?;
-	formats.extend(plugin_formats);
+	let mut formats = load_formats(&data.paths, &data.config.get().plugins, data.output).await?;
 	formats.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
 	let state = State::new(
-		plugins,
+		data.config.get().plugins.clone(),
 		data.paths.clone(),
-		instance_config,
-		instance_dir,
+		BrowseMode::Instance {
+			instance_config,
+			instance_dir,
+		},
+		formats,
+	);
+
+	ratatui::run(move |terminal| renderer(terminal, state)).context("Failed to run app")
+}
+
+pub async fn run_template(data: &mut CmdData<'_>, template: Option<String>) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let config = data.config.get();
+	let template_id = pick_template(template, config)?;
+	let template = config
+		.templates
+		.get(&template_id)
+		.with_context(|| format!("Unknown template '{template_id}'"))?;
+	let components: Arc<[_]> = Arc::from(template.components().to_vec());
+	let instance_config = template.config().instance.clone();
+	let mut formats = load_formats(&data.paths, &config.plugins, data.output).await?;
+	formats.retain(|format| {
+		components
+			.iter()
+			.any(|component| component.format == format.id && component.plugin == format.plugin)
+	});
+	formats.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+	let state = State::new(
+		config.plugins.clone(),
+		data.paths.clone(),
+		BrowseMode::Template {
+			id: template_id.to_string(),
+			instance_config,
+			components,
+		},
 		formats,
 	);
 
@@ -95,6 +118,34 @@ enum Focus {
 	Components,
 }
 
+#[derive(Clone)]
+enum BrowseMode {
+	Instance {
+		instance_config: InstanceConfig,
+		instance_dir: PathBuf,
+	},
+	Template {
+		id: String,
+		instance_config: InstanceConfig,
+		components: Arc<[TemplateComponent]>,
+	},
+}
+
+#[derive(Clone)]
+enum ComponentSet {
+	Discovered(Arc<[DiscoveredComponent]>),
+	Template(Arc<[(TemplateComponent, ComponentInfo)]>),
+}
+
+impl ComponentSet {
+	fn is_empty(&self) -> bool {
+		match self {
+			ComponentSet::Discovered(components) => components.is_empty(),
+			ComponentSet::Template(components) => components.is_empty(),
+		}
+	}
+}
+
 struct State {
 	worker: JoinHandle<()>,
 	worker_state: WorkerState,
@@ -106,18 +157,18 @@ struct State {
 	component_list_state: ListState,
 	focus: Focus,
 	path: String,
-	components: Vec<DiscoveredComponent>,
+	mode: BrowseMode,
+	components: ComponentSet,
 	component_selection_stack: Vec<usize>,
-	cache: HashMap<ComponentPath, Arc<Vec<DiscoveredComponent>>>,
+	cache: HashMap<ComponentPath, ComponentSet>,
 	loading_path: Option<ComponentPath>,
 }
 
 impl State {
 	fn new(
-		plugins: nitrolaunch::plugin::PluginManager,
-		paths: nitrolaunch::io::paths::Paths,
-		instance_config: InstanceConfig,
-		instance_dir: PathBuf,
+		plugins: PluginManager,
+		paths: Paths,
+		mode: BrowseMode,
 		formats: Vec<ComponentFormat>,
 	) -> Self {
 		let (state_tx, worker_state_rx) = tokio::sync::mpsc::channel(4);
@@ -126,8 +177,7 @@ impl State {
 		let worker = tokio::spawn(worker_thread(
 			plugins,
 			paths,
-			instance_config,
-			instance_dir,
+			mode.clone(),
 			state_tx,
 			task_rx,
 			results_tx,
@@ -149,7 +199,8 @@ impl State {
 			component_list_state,
 			focus: Focus::Components,
 			path: String::new(),
-			components: Vec::new(),
+			mode,
+			components: ComponentSet::Discovered(Arc::default()),
 			component_selection_stack: Vec::new(),
 			cache: HashMap::new(),
 			loading_path: None,
@@ -171,19 +222,32 @@ impl State {
 
 	fn fetch_components(&mut self) {
 		let Some(format) = self.selected_format().cloned() else {
-			self.components.clear();
+			self.components = ComponentSet::Discovered(Arc::default());
 			return;
 		};
 		let key = ComponentPath::for_format(&format, self.path.clone());
 		if let Some(components) = self.cache.get(&key) {
-			self.components = (**components).clone();
+			self.components = components.clone();
 			self.loading_path = None;
 			return;
 		}
 
-		self.components.clear();
+		self.components = ComponentSet::Discovered(Arc::default());
 		self.loading_path = Some(key.clone());
-		let _ = self.task_tx.try_send(Task::Discover { format, key });
+		let task = match &self.mode {
+			BrowseMode::Instance { .. } => Task::Discover { format, key },
+			BrowseMode::Template { components, .. } => {
+				let components = components
+					.iter()
+					.filter(|component| {
+						component.format == format.id && component.plugin == format.plugin
+					})
+					.cloned()
+					.collect();
+				Task::Inspect { components, key }
+			}
+		};
+		let _ = self.task_tx.try_send(task);
 	}
 
 	fn move_format_selection(&mut self, down: bool) {
@@ -204,10 +268,16 @@ impl State {
 	}
 
 	fn enter_selected_component(&mut self) {
+		if matches!(self.mode, BrowseMode::Template { .. }) {
+			return;
+		}
 		let Some(index) = self.component_list_state.selected() else {
 			return;
 		};
-		let Some(component) = self.components.get(index) else {
+		let ComponentSet::Discovered(components) = &self.components else {
+			return;
+		};
+		let Some(component) = components.get(index) else {
 			return;
 		};
 		if component.has_children {
@@ -274,10 +344,9 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 			if state.loading_path.as_ref() == Some(&key) {
 				state.loading_path = None;
 			}
-			let components = Arc::new(components);
 			state.cache.insert(key.clone(), components.clone());
 			if state.current_key().as_ref() == Some(&key) {
-				state.components = (*components).clone();
+				state.components = components;
 			}
 			should_render = true;
 		}
@@ -353,12 +422,17 @@ fn render(frame: &mut Frame, state: &mut State) {
 		.highlight_style(Style::new().green());
 	frame.render_stateful_widget(formats, formats_inner, &mut state.format_list_state);
 
-	let path = if state.path.is_empty() {
-		"/"
-	} else {
-		&state.path
+	let components_title = match &state.mode {
+		BrowseMode::Instance { .. } => {
+			let path = if state.path.is_empty() {
+				"/"
+			} else {
+				&state.path
+			};
+			format!("Components in {path}")
+		}
+		BrowseMode::Template { id, .. } => format!("Components in template {id}"),
 	};
-	let components_title = format!("Components in {path}");
 	let components_block = browser_block(&components_title, state.focus == Focus::Components);
 	let components_inner = components_block.inner(components_area);
 	frame.render_widget(components_block, components_area);
@@ -370,7 +444,14 @@ fn render(frame: &mut Frame, state: &mut State) {
 	} else if state.components.is_empty() {
 		frame.render_widget(Paragraph::new("Empty").centered(), components_inner);
 	} else {
-		let items = component_items(&state.components, components_inner.width);
+		let items = match &state.components {
+			ComponentSet::Discovered(components) => {
+				discovered_component_items(components, components_inner.width)
+			}
+			ComponentSet::Template(components) => {
+				template_component_items(components, components_inner.width)
+			}
+		};
 		let components = List::default()
 			.items(items)
 			.highlight_symbol("> ")
@@ -382,10 +463,13 @@ fn render(frame: &mut Frame, state: &mut State) {
 		);
 	}
 
-	let hint = match state.focus {
-		Focus::Formats => "k/j for up/down; tab to enter components; esc/q to quit",
-		Focus::Components => {
+	let hint = match (&state.mode, state.focus) {
+		(_, Focus::Formats) => "k/j for up/down; tab/enter to enter components; esc/q to quit",
+		(BrowseMode::Instance { .. }, Focus::Components) => {
 			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
+		}
+		(BrowseMode::Template { .. }, Focus::Components) => {
+			"k/j for up/down; tab for formats; q to quit"
 		}
 	};
 	let worker_status = match &state.worker_state {
@@ -412,33 +496,94 @@ fn browser_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
 	}
 }
 
-fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListItem<'static>> {
-	let width = width as usize;
-	let mut items = Vec::with_capacity(components.len());
-	for component in components {
-		let ico = component
-			.info
-			.icon
-			.map(icon)
-			.unwrap_or(if component.has_children { "▸" } else { "·" });
-		let name = component
-			.info
-			.name
-			.as_deref()
-			.unwrap_or(&component.info.path);
-		let preview = component.info.preview.as_deref().unwrap_or("");
-		let preview_width = preview.chars().count().min(24).min(width / 3);
-		let ico_width = char_width(ico.chars().next().unwrap_or(' '));
-		let name_width = width.saturating_sub(ico_width + preview_width + 4);
-		let name = fit_message_width(name, name_width).into_owned();
-		let preview = fit_message_width(preview, preview_width).into_owned();
-		let line = Line::from(vec![
-			Span::raw(format!("{ico} {name} ")),
-			Span::styled(preview, Style::new().gray()),
-		]);
-		items.push(ListItem::new(line));
+fn discovered_component_items(
+	components: &[DiscoveredComponent],
+	width: u16,
+) -> Vec<ListItem<'static>> {
+	components
+		.iter()
+		.map(|component| {
+			component_item(
+				&component.info,
+				component
+					.info
+					.name
+					.as_deref()
+					.unwrap_or(&component.info.path),
+				if component.has_children { "▸" } else { "·" },
+				None,
+				width,
+			)
+		})
+		.collect()
+}
+
+fn template_component_items(
+	components: &[(TemplateComponent, ComponentInfo)],
+	width: u16,
+) -> Vec<ListItem<'static>> {
+	components
+		.iter()
+		.map(|(component, info)| {
+			component_item(
+				info,
+				&component.path,
+				"·",
+				component.merge_mode.as_ref().map(merge_mode_label),
+				width,
+			)
+		})
+		.collect()
+}
+
+fn merge_mode_label(mode: &ComponentMergeMode) -> &'static str {
+	match mode {
+		ComponentMergeMode::MergeUnder => "Merge under",
+		ComponentMergeMode::MergeOver => "Merge over",
+		ComponentMergeMode::Replace => "Replace",
+		ComponentMergeMode::Skip => "Skip",
+		ComponentMergeMode::Append => "Append",
+		ComponentMergeMode::Prepend => "Prepend",
 	}
-	items
+}
+
+fn component_item(
+	info: &ComponentInfo,
+	name: &str,
+	fallback_icon: &str,
+	merge_mode: Option<&str>,
+	width: u16,
+) -> ListItem<'static> {
+	let width = width as usize;
+	let ico = info.icon.map(icon).unwrap_or(fallback_icon);
+	let preview = info.preview.as_deref().unwrap_or("");
+	let details = match (merge_mode, preview.is_empty()) {
+		(Some(mode), false) => format!("{mode} | {preview}"),
+		(Some(mode), true) => mode.to_string(),
+		(None, false) => preview.to_string(),
+		(None, true) => String::new(),
+	};
+	let ico_width = char_width(ico.chars().next().unwrap_or(' '));
+	let max_details_width = width.saturating_sub(ico_width + 4);
+	let details_width = details
+		.chars()
+		.count()
+		.min(24)
+		.min(width / 3)
+		.max(
+			merge_mode
+				.map(str::len)
+				.unwrap_or_default()
+				.min(max_details_width),
+		)
+		.min(max_details_width);
+	let name_width = width.saturating_sub(ico_width + details_width + 4);
+	let name = fit_message_width(name, name_width).into_owned();
+	let details = fit_message_width(&details, details_width).into_owned();
+	ListItem::new(Line::from(vec![
+		Span::raw(format!("{ico} {name} ")),
+		Span::styled(details, Style::new().gray()),
+	]))
 }
 
 enum Task {
@@ -446,9 +591,13 @@ enum Task {
 		format: ComponentFormat,
 		key: ComponentPath,
 	},
+	Inspect {
+		components: Vec<TemplateComponent>,
+		key: ComponentPath,
+	},
 }
 
-type ComponentResult = (ComponentPath, Vec<DiscoveredComponent>);
+type ComponentResult = (ComponentPath, ComponentSet);
 
 enum WorkerState {
 	Idle,
@@ -458,10 +607,9 @@ enum WorkerState {
 }
 
 async fn worker_thread(
-	plugins: nitrolaunch::plugin::PluginManager,
-	paths: nitrolaunch::io::paths::Paths,
-	instance_config: InstanceConfig,
-	instance_dir: PathBuf,
+	plugins: PluginManager,
+	paths: Paths,
+	mode: BrowseMode,
 	state_tx: Sender<WorkerState>,
 	mut task_rx: Receiver<Task>,
 	results_tx: Sender<ComponentResult>,
@@ -470,27 +618,90 @@ async fn worker_thread(
 		let _ = state_tx.try_send(WorkerState::Running);
 		match task {
 			Task::Discover { format, key } => {
-				let result = nitrolaunch::template::discover_components(
-					&format,
-					&key.path,
-					&instance_dir,
-					&instance_config,
-					&paths,
-					&plugins,
-					&mut NoOp,
-				)
-				.await;
-				match result {
-					Ok(components) => {
-						let _ = state_tx.try_send(WorkerState::Success);
-						let _ = results_tx.try_send((key, components));
-					}
-					Err(error) => {
-						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
-						let _ = results_tx.try_send((key, Vec::new()));
-					}
+				let result = match &mode {
+					BrowseMode::Instance {
+						instance_config,
+						instance_dir,
+					} => nitrolaunch::template::discover_components(
+						&format,
+						&key.path,
+						instance_dir,
+						instance_config,
+						&paths,
+						&plugins,
+						&mut NoOp,
+					)
+					.await
+					.map(|components| ComponentSet::Discovered(components.into_iter().collect())),
+					BrowseMode::Template { .. } => Err(anyhow::anyhow!(
+						"Cannot discover instance components in template browsing mode"
+					)),
 				};
+				send_task_result(
+					key,
+					result,
+					ComponentSet::Discovered(Arc::default()),
+					&state_tx,
+					&results_tx,
+				);
 			}
+			Task::Inspect { components, key } => {
+				let result = match &mode {
+					BrowseMode::Template {
+						instance_config, ..
+					} => nitrolaunch::template::inspect_components(
+						&components,
+						instance_config,
+						&paths,
+						&plugins,
+						&mut NoOp,
+					)
+					.await
+					.map(|infos| {
+						let components = components
+							.into_iter()
+							.map(|component| {
+								let info = infos
+									.iter()
+									.find(|info| info.path == component.path)
+									.cloned()
+									.unwrap_or_else(|| ComponentInfo::new(component.path.clone()));
+								(component, info)
+							})
+							.collect();
+						ComponentSet::Template(components)
+					}),
+					BrowseMode::Instance { .. } => Err(anyhow::anyhow!(
+						"Cannot inspect template components in instance browsing mode"
+					)),
+				};
+				send_task_result(
+					key,
+					result,
+					ComponentSet::Template(Arc::default()),
+					&state_tx,
+					&results_tx,
+				);
+			}
+		}
+	}
+}
+
+fn send_task_result(
+	key: ComponentPath,
+	result: anyhow::Result<ComponentSet>,
+	empty: ComponentSet,
+	state_tx: &Sender<WorkerState>,
+	results_tx: &Sender<ComponentResult>,
+) {
+	match result {
+		Ok(components) => {
+			let _ = state_tx.try_send(WorkerState::Success);
+			let _ = results_tx.try_send((key, components));
+		}
+		Err(error) => {
+			let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+			let _ = results_tx.try_send((key, empty));
 		}
 	}
 }

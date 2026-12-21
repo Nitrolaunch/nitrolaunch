@@ -207,7 +207,6 @@ pub enum InstanceSubcommand {
 
 pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::Result<()> {
 	match command {
-		InstanceSubcommand::Browse { instance } => browse::run(&mut data, instance).await,
 		InstanceSubcommand::List { raw, side } => list(&mut data, raw, side).await,
 		InstanceSubcommand::Launch {
 			account,
@@ -226,6 +225,7 @@ pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::
 		} => update(&mut data, instances, groups, all, force, packages, modpack).await,
 		InstanceSubcommand::Dir { instance } => dir(&mut data, instance).await,
 		InstanceSubcommand::Add { plugin } => add(&mut data, plugin).await,
+		InstanceSubcommand::Browse { instance } => browse::run_instance(&mut data, instance).await,
 		InstanceSubcommand::Import {
 			instance,
 			path,

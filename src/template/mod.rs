@@ -86,6 +86,11 @@ impl Template {
 		&self.data.id
 	}
 
+	/// Gets the components registered in this template
+	pub fn components(&self) -> &[TemplateComponent] {
+		&self.data.components
+	}
+
 	/// Gets the unconsolidated configuration for the template
 	pub fn original_config(&self) -> &TemplateConfig {
 		&self.data.config

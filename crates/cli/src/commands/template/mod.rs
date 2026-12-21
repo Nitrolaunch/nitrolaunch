@@ -42,6 +42,8 @@ pub enum TemplateSubcommand {
 	},
 	#[command(about = "Print useful information about a template")]
 	Info { template: Option<String> },
+	#[command(about = "Browse the components in a template")]
+	Browse { template: Option<String> },
 	#[command(about = "Edit configuration for a template")]
 	Edit {
 		/// The template to edit
@@ -71,6 +73,7 @@ pub async fn run(subcommand: TemplateSubcommand, data: &mut CmdData<'_>) -> anyh
 	match subcommand {
 		TemplateSubcommand::List { raw } => list(data, raw).await,
 		TemplateSubcommand::Info { template } => info(data, template).await,
+		TemplateSubcommand::Browse { template } => browse::run_template(data, template).await,
 		TemplateSubcommand::Delete { template } => delete(data, template).await,
 		TemplateSubcommand::Edit { template } => edit(data, template).await,
 		TemplateSubcommand::EditBase => edit_base(data).await,
