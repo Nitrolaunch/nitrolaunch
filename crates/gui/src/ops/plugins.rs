@@ -5,15 +5,14 @@ use nitrolaunch::{
 	config_crate::ConfigKind,
 	core::io::{json_from_file, json_to_file_pretty},
 	plugin::{PluginManager, install::get_verified_plugins},
-	plugin_crate::plugin::PluginMetadata,
-	shared::output::{MessageContents, NitroOutput},
-	shared::versions::parse_single_versioned_string,
+	plugin_crate::{control::ControlledConfig, plugin::PluginMetadata},
+	shared::{
+		output::{MessageContents, NitroOutput},
+		versions::parse_single_versioned_string,
+	},
 };
 
-use crate::{
-	components::input::control::ControlledConfig, ops::task::Task, prelude::*, simple_mutation,
-	simple_query,
-};
+use crate::{ops::task::Task, prelude::*, simple_mutation, simple_query};
 
 #[rustfmt::skip]
 simple_query! {

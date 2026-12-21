@@ -2,14 +2,14 @@ use std::{rc::Rc, sync::Arc};
 
 use freya::query::UseMutation;
 use itertools::Itertools;
-use nitrolaunch::shared::{loaders::Loader, util::open_link};
+use nitrolaunch::{
+	plugin_crate::control::ControlledConfig,
+	shared::{loaders::Loader, util::open_link},
+};
 
 use crate::{
 	components::{
-		input::{
-			control::{ControlledConfig, Controls},
-			select::Selected,
-		},
+		input::{control::Controls, select::Selected},
 		tag::tag,
 	},
 	ops::{
@@ -189,7 +189,7 @@ impl Component for PluginItem {
 
 		let mut fetch_versions = use_state(|| false);
 		let is_configuring = use_state(|| false);
-		let config = use_state(|| ControlledConfig::new(Default::default()));
+		let config = use_state(|| ControlledConfig::default());
 		let id = self.info.0.id.clone();
 		let versions = use_query(ConditionalQuery::new(
 			FetchPluginVersions::new(back_state.clone()).toast(

@@ -1,5 +1,8 @@
+use std::{collections::HashMap, sync::Arc};
+
 use nitro_shared::Side;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// A serializable value with a schema
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default)]
@@ -12,7 +15,7 @@ pub struct Control {
 	pub schema: ControlSchema,
 	/// Optional default value for this control
 	#[serde(default)]
-	pub default: Option<serde_json::Value>,
+	pub default: Option<Value>,
 	/// Tooltip / description for this control
 	#[serde(default)]
 	pub description: Option<String>,
@@ -31,6 +34,20 @@ pub struct Control {
 	/// Optional required side to show this control
 	#[serde(default)]
 	pub side: Option<Side>,
+}
+
+impl Control {
+	/// Checks whether this control is visible in the control list given information
+	pub fn is_visible(&self, side: Option<Side>) -> bool {
+		if let ControlSchema::Section = &self.schema {
+			return false;
+		}
+		if let Some(checked_side) = &self.side {
+			side == Some(*checked_side)
+		} else {
+			true
+		}
+	}
 }
 
 /// Schema of possible values and the interface for a controllable value, like a config field
@@ -115,4 +132,152 @@ pub struct Variant {
 	/// Color of the variant
 	#[serde(default)]
 	pub color: Option<String>,
+}
+
+/// Configuration that is managed by controls
+#[derive(Default, Clone, Debug)]
+pub struct ControlledConfig {
+	data: serde_json::Map<String, Value>,
+}
+
+impl ControlledConfig {
+	/// Creates a new ControlledConfig with the given data
+	pub fn new(data: serde_json::Map<String, Value>) -> Self {
+		Self { data }
+	}
+
+	/// Updates the data of this ControlledConfig
+	pub fn update(&mut self, new_data: serde_json::Map<String, Value>) {
+		self.data = new_data;
+	}
+
+	/// Gets the data
+	pub fn data(&self) -> &serde_json::Map<String, Value> {
+		&self.data
+	}
+
+	/// Consumes the ControlledConfig and returns the data
+	pub fn into_data(self) -> serde_json::Map<String, Value> {
+		self.data
+	}
+
+	/// Gets the value of a key in the controlled config, using dot notation for nested keys
+	pub fn get(&self, key: &str) -> Option<&Value> {
+		let components = key.split('.').collect::<Vec<_>>();
+		let mut current = &self.data;
+		for component in components.iter().take(components.len() - 1) {
+			if let Some(Value::Object(map)) = current.get(*component) {
+				current = map;
+			} else {
+				return None;
+			}
+		}
+		current.get(*components.last().unwrap())
+	}
+
+	/// Sets the value of a key in the controlled config, using dot notation for nested keys
+	pub fn set(&mut self, key: &str, value: Value) {
+		let components = key.split('.').collect::<Vec<_>>();
+		let mut current = &mut self.data;
+		for component in components.iter().take(components.len() - 1) {
+			if !current.contains_key(*component) {
+				current.insert(
+					(*component).to_string(),
+					Value::Object(serde_json::Map::new()),
+				);
+			}
+			current = current
+				.get_mut(*component)
+				.unwrap()
+				.as_object_mut()
+				.unwrap();
+		}
+		current.insert(components.last().unwrap().to_string(), value);
+	}
+
+	/// Optimizes the controlled config by removing null values and empty objects
+	pub fn optimize(&mut self) {
+		let mut value = Value::Object(self.data.clone());
+		Self::optimize_value(&mut value);
+		if let Value::Object(map) = value {
+			self.data = map;
+		}
+	}
+
+	fn optimize_value(value: &mut Value) {
+		if let Value::Object(map) = value {
+			map.retain(|_, v| {
+				Self::optimize_value(v);
+				!v.is_null() && !(v.is_object() && v.as_object().unwrap().is_empty())
+			});
+		}
+	}
+}
+
+/// Data for a section of controls, which can be used to group controls together in the UI
+#[derive(Clone)]
+pub struct ControlSection {
+	/// ID of the section
+	pub id: String,
+	/// Display name of the section
+	pub name: String,
+	/// Icon for the section
+	pub icon: String,
+	/// Controls in the section
+	pub controls: Arc<[Control]>,
+}
+
+impl Default for ControlSection {
+	fn default() -> Self {
+		Self {
+			id: String::new(),
+			name: String::new(),
+			icon: "box".into(),
+			controls: Arc::default(),
+		}
+	}
+}
+
+impl ControlSection {
+	/// Groups controls into sections based on their section field, and returns a map of section IDs to ControlSections
+	pub fn sectionize(
+		controls: &[Control],
+		default_section: ControlSection,
+	) -> HashMap<String, ControlSection> {
+		let mut sections: HashMap<String, ControlSection> = HashMap::new();
+
+		for control in controls {
+			if let ControlSchema::Section = &control.schema {
+				let section_id = control.id.clone();
+				let section_name = control.name.clone();
+				let section_icon = control.icon.clone().unwrap_or_else(|| "box".into());
+				let section = sections.entry(section_id.clone()).or_default();
+				section.id = section_id;
+				section.name = section_name;
+				section.icon = section_icon;
+			} else {
+				let section = if let Some(section_id) = &control.section {
+					sections
+						.entry(section_id.clone())
+						.or_insert_with(|| ControlSection {
+							id: section_id.clone(),
+							name: section_id.clone(),
+							..Default::default()
+						})
+				} else {
+					sections
+						.entry(default_section.id.clone())
+						.or_insert_with(|| default_section.clone())
+				};
+				section.controls = section
+					.controls
+					.iter()
+					.cloned()
+					.chain(std::iter::once(control.clone()))
+					.collect();
+			}
+		}
+
+		sections
+	}
 }

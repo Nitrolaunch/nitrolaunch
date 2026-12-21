@@ -1,9 +1,9 @@
-use nitrolaunch::plugin_crate::hook::hooks::Popup;
+use nitrolaunch::plugin_crate::{control::ControlledConfig, hook::hooks::Popup};
 
 use crate::{
 	components::{
 		dialog::modal::{Modal, ModalButton},
-		input::control::{ControlledConfig, Controls},
+		input::control::Controls,
 	},
 	ops::plugin_results::{RunCustomAction, RunCustomActionKeys},
 	prelude::*,
