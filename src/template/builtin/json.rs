@@ -89,7 +89,12 @@ pub async fn apply(
 				ComponentMergeMode::Skip => ComponentMergeMode::Replace,
 				mode => mode,
 			};
-			apply_json_at_path(&component_data, &mut dest_data, &json_path, apply_merge_mode)?;
+			apply_json_at_path(
+				&component_data,
+				&mut dest_data,
+				&json_path,
+				apply_merge_mode,
+			)?;
 			let pretemplate_component = match pretemplate_data {
 				Some(pretemplate_data) => {
 					let hash = store_structured_data(&pretemplate_data, src_dir)?;

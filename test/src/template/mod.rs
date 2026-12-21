@@ -1,7 +1,9 @@
+mod apply;
 mod file;
 mod json;
 mod support;
 
+pub use apply::{apply_with_existing_lock, apply_without_lock};
 pub use file::{
 	directory_merge_over_existing, directory_merge_over_missing, directory_merge_under_existing,
 	directory_merge_under_missing, directory_replace_existing, directory_replace_missing,

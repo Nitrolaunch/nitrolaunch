@@ -136,7 +136,12 @@ pub fn remove_structured_data_at_path(
 			}
 			match pretemplate_data {
 				Some(previous) => {
-					apply_json_at_path(previous, dest_data, json_path, ComponentMergeMode::Replace)?;
+					apply_json_at_path(
+						previous,
+						dest_data,
+						json_path,
+						ComponentMergeMode::Replace,
+					)?;
 				}
 				None => remove_json_at_path(dest_data, json_path),
 			}

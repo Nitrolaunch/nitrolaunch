@@ -67,16 +67,20 @@ async fn prepare_component(
 	}
 
 	let component = json_component(path, merge_mode);
-	let component = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
-		.await?
-		.context("saving a JSON component should return its hash")?;
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.context("saving a JSON component should return its hash")?;
 	Ok((target, storage, component))
 }
 
 fn assert_json(path: &std::path::Path, expected: Value) -> anyhow::Result<()> {
 	let actual: Value = serde_json::from_slice(&std::fs::read(path)?)?;
 	if actual != expected {
-		anyhow::bail!("JSON at {:?} differs. Expected {expected}, got {actual}", path);
+		anyhow::bail!(
+			"JSON at {:?} differs. Expected {expected}, got {actual}",
+			path
+		);
 	}
 	Ok(())
 }
@@ -126,7 +130,10 @@ pub async fn json_merge_under_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_none(), "apply has no backup when the target is missing")?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
 	assert_json(&target.join("options.json"), template_data())?;
 	remove_builtin_component(
 		&component,
@@ -184,7 +191,10 @@ pub async fn json_merge_over_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_none(), "apply has no backup when the target is missing")?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
 	assert_json(&target.join("options.json"), template_data())?;
 	remove_builtin_component(
 		&component,
@@ -232,7 +242,10 @@ pub async fn json_replace_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_none(), "apply has no backup when the target is missing")?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
 	assert_json(&target.join("options.json"), template_data())?;
 	remove_builtin_component(
 		&component,
@@ -285,7 +298,10 @@ pub async fn json_skip_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_none(), "apply has no backup when the target is missing")?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the target is missing",
+	)?;
 	assert_json(&target.join("options.json"), template_data())?;
 	remove_builtin_component(
 		&component,
@@ -408,7 +424,10 @@ pub async fn json_replace_restores_null_pretemplate(rt: &TestRuntime) -> anyhow:
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_some(), "JSON null is saved as a pretemplate value")?;
+	assert(
+		original.is_some(),
+		"JSON null is saved as a pretemplate value",
+	)?;
 	assert_json(
 		&target.join("options.json"),
 		json!({"settings": {"items": [1, "two"], "enabled": true}, "outside": "keep"}),
@@ -440,7 +459,10 @@ pub async fn json_merge_under_removes_missing_nested_selection(
 	.await?;
 	let original =
 		apply_builtin_component(&component, &storage, &target, ComponentApplyMode::Restore).await?;
-	assert(original.is_none(), "apply has no backup when the JSON file is missing")?;
+	assert(
+		original.is_none(),
+		"apply has no backup when the JSON file is missing",
+	)?;
 	assert_json(
 		&target.join("options.json"),
 		json!({"settings": {"enabled": true, "items": [1, "two"], "name": "template"}}),

@@ -250,6 +250,11 @@ impl InstanceLockfile {
 
 	/// Checks if a component has been applied to the instance
 	pub fn has_component(&self, component: &TemplateComponent) -> bool {
+		self.contents.components.iter().any(|x| x == component)
+	}
+
+	/// Checks if a component has been applied to the instance (checking hash as well)
+	pub fn has_exact_component(&self, component: &TemplateComponent) -> bool {
 		self.contents
 			.components
 			.iter()
@@ -273,6 +278,16 @@ impl InstanceLockfile {
 			self.contents.components.push(component);
 			None
 		}
+	}
+
+	/// Removes a component from the lockfile
+	pub fn remove_component(&mut self, component: &TemplateComponent) {
+		self.contents
+			.components
+			.retain(|x| !x.fully_equal(component));
+		self.contents
+			.pretemplate_components
+			.retain(|x| !x.fully_equal(component));
 	}
 
 	/// Gets the components that are in the lockfile but not in the new list of components,
