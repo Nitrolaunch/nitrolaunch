@@ -141,7 +141,7 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		let Ok(file_type) = entry.file_type() else {
 			continue;
 		};
-		if file_type.is_file()
+		if !file_type.is_dir()
 			&& !entry
 				.path()
 				.extension()
@@ -171,7 +171,7 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		let preview = if file_type.is_file() {
 			std::fs::read_to_string(path)
 				.ok()
-				.and_then(|x| x.substring(0..16).to_string().into())
+				.and_then(|x| x.substring_ellipsis(0..16).to_string().into())
 		} else {
 			None
 		};

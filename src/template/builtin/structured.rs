@@ -153,7 +153,7 @@ pub fn discover_structured_components(
 		} else {
 			format!("{json_path}/{path_segment}")
 		};
-		let preview = value.to_string().substring(0..16).to_string();
+		let preview = value.to_string().substring_ellipsis(0..16).to_string();
 		components.push(DiscoveredComponent {
 			path: format!("{location}:{json_path}"),
 			name: Some(name),
