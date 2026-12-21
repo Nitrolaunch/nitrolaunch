@@ -38,6 +38,18 @@ async fn main() -> ExitCode {
 	run_test!(template::file_replace_missing);
 	run_test!(template::file_skip_existing);
 	run_test!(template::file_skip_missing);
+	run_test!(template::json_merge_under_existing);
+	run_test!(template::json_merge_under_missing);
+	run_test!(template::json_merge_over_existing);
+	run_test!(template::json_merge_over_missing);
+	run_test!(template::json_replace_existing);
+	run_test!(template::json_replace_missing);
+	run_test!(template::json_skip_existing);
+	run_test!(template::json_skip_missing);
+	run_test!(template::json_merge_over_removal_preserves_user_edits);
+	run_test!(template::json_replace_removal_preserves_user_edits);
+	run_test!(template::json_replace_restores_null_pretemplate);
+	run_test!(template::json_merge_under_removes_missing_nested_selection);
 	run_test!(template::directory_merge_under_existing);
 	run_test!(template::directory_merge_under_missing);
 	run_test!(template::directory_merge_over_existing);

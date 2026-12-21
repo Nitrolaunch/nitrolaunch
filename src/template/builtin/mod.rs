@@ -38,8 +38,7 @@ pub async fn apply_builtin_component(
 	if component.format == BUILTIN_FILE_FORMAT.id {
 		file::apply(component, src_dir, dest_dir, apply_mode).await
 	} else if component.format == BUILTIN_JSON_FORMAT.id {
-		json::apply(component, src_dir, dest_dir, apply_mode).await?;
-		Ok(None)
+		json::apply(component, src_dir, dest_dir, apply_mode).await
 	} else {
 		bail!("Unknown builtin component format: {}", component.format);
 	}
@@ -65,7 +64,14 @@ pub async fn remove_builtin_component(
 		)
 		.await?;
 	} else if component.format == BUILTIN_JSON_FORMAT.id {
-		// TODO
+		json::remove(
+			component,
+			pretemplate_component,
+			storage_dir,
+			dest_dir,
+			location,
+		)
+		.await?;
 	} else {
 		bail!("Unknown builtin component format: {}", component.format);
 	}

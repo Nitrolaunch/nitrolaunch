@@ -122,6 +122,163 @@ pub fn apply_json_at_path(
 	Ok(())
 }
 
+pub fn remove_structured_data_at_path(
+	template_data: &serde_json::Value,
+	pretemplate_data: Option<&serde_json::Value>,
+	dest_data: &mut serde_json::Value,
+	json_path: &[PathPart],
+	merge_mode: ComponentMergeMode,
+) -> anyhow::Result<bool> {
+	match merge_mode {
+		ComponentMergeMode::Replace | ComponentMergeMode::Skip => {
+			if grab_json(dest_data, json_path) != Some(template_data) {
+				return Ok(false);
+			}
+			match pretemplate_data {
+				Some(previous) => {
+					apply_json_at_path(previous, dest_data, json_path, ComponentMergeMode::Replace)?;
+				}
+				None => remove_json_at_path(dest_data, json_path),
+			}
+			Ok(true)
+		}
+		ComponentMergeMode::MergeUnder | ComponentMergeMode::MergeOver => {
+			let mut applied_data = pretemplate_data.cloned().unwrap_or(serde_json::Value::Null);
+			apply_json_at_path(template_data, &mut applied_data, &[], merge_mode)?;
+			let result = match grab_json_mut(dest_data, json_path) {
+				Some(current) => undo_json_merge(pretemplate_data, &applied_data, current),
+				None => return Ok(false),
+			};
+			match result {
+				UndoResult::Unchanged => Ok(false),
+				UndoResult::Changed => Ok(true),
+				UndoResult::Remove => {
+					remove_json_at_path(dest_data, json_path);
+					Ok(true)
+				}
+			}
+		}
+		ComponentMergeMode::Append | ComponentMergeMode::Prepend => {
+			bail!("JSON merge mode {:?} is not implemented", merge_mode)
+		}
+	}
+}
+
+fn grab_json_mut<'a>(
+	data: &'a mut serde_json::Value,
+	path: &[PathPart],
+) -> Option<&'a mut serde_json::Value> {
+	let Some((part, remaining_parts)) = path.split_first() else {
+		return Some(data);
+	};
+	match part {
+		PathPart::Key(key) => match data {
+			serde_json::Value::Object(map) => grab_json_mut(map.get_mut(key)?, remaining_parts),
+			_ => None,
+		},
+		PathPart::Index(index) => match data {
+			serde_json::Value::Array(array) => {
+				grab_json_mut(array.get_mut(*index)?, remaining_parts)
+			}
+			_ => None,
+		},
+	}
+}
+
+fn remove_json_at_path(data: &mut serde_json::Value, path: &[PathPart]) {
+	let Some((part, remaining_parts)) = path.split_first() else {
+		*data = serde_json::Value::Null;
+		return;
+	};
+	match part {
+		PathPart::Key(key) => {
+			let serde_json::Value::Object(map) = data else {
+				return;
+			};
+			if remaining_parts.is_empty() {
+				map.remove(key);
+			} else if let Some(value) = map.get_mut(key) {
+				remove_json_at_path(value, remaining_parts);
+			}
+		}
+		PathPart::Index(index) => {
+			let serde_json::Value::Array(array) = data else {
+				return;
+			};
+			let Some(value) = array.get_mut(*index) else {
+				return;
+			};
+			if remaining_parts.is_empty() {
+				*value = serde_json::Value::Null;
+			} else {
+				remove_json_at_path(value, remaining_parts);
+			}
+		}
+	}
+}
+
+enum UndoResult {
+	Unchanged,
+	Changed,
+	Remove,
+}
+
+fn undo_json_merge(
+	before: Option<&serde_json::Value>,
+	applied: &serde_json::Value,
+	current: &mut serde_json::Value,
+) -> UndoResult {
+	if before == Some(applied) {
+		return UndoResult::Unchanged;
+	}
+
+	match (before, applied) {
+		(before, serde_json::Value::Object(applied))
+			if before.is_none_or(|value| value.is_object()) =>
+		{
+			let serde_json::Value::Object(current) = current else {
+				return UndoResult::Unchanged;
+			};
+			let mut changed = false;
+			for (key, applied_value) in applied {
+				let before_value = before.and_then(|value| value.as_object()?.get(key));
+				if before_value == Some(applied_value) {
+					continue;
+				}
+				let result = match current.get_mut(key) {
+					Some(current_value) => {
+						undo_json_merge(before_value, applied_value, current_value)
+					}
+					None => UndoResult::Unchanged,
+				};
+				match result {
+					UndoResult::Unchanged => {}
+					UndoResult::Changed => changed = true,
+					UndoResult::Remove => {
+						current.remove(key);
+						changed = true;
+					}
+				}
+			}
+			if before.is_none() && current.is_empty() {
+				UndoResult::Remove
+			} else if changed {
+				UndoResult::Changed
+			} else {
+				UndoResult::Unchanged
+			}
+		}
+		_ if current == applied => match before {
+			Some(before) => {
+				*current = before.clone();
+				UndoResult::Changed
+			}
+			None => UndoResult::Remove,
+		},
+		_ => UndoResult::Unchanged,
+	}
+}
+
 pub fn store_structured_data(
 	data: &serde_json::Value,
 	storage_dir: &Path,

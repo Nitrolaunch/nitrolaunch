@@ -1,4 +1,5 @@
 mod file;
+mod json;
 mod support;
 
 pub use file::{
@@ -7,4 +8,11 @@ pub use file::{
 	directory_skip_existing, directory_skip_missing, file_merge_over_existing,
 	file_merge_over_missing, file_merge_under_existing, file_merge_under_missing,
 	file_replace_existing, file_replace_missing, file_skip_existing, file_skip_missing,
+};
+pub use json::{
+	json_merge_over_existing, json_merge_over_missing,
+	json_merge_over_removal_preserves_user_edits, json_merge_under_existing,
+	json_merge_under_missing, json_merge_under_removes_missing_nested_selection,
+	json_replace_existing, json_replace_missing, json_replace_removal_preserves_user_edits,
+	json_replace_restores_null_pretemplate, json_skip_existing, json_skip_missing,
 };
