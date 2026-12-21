@@ -32,6 +32,8 @@ macro_rules! run_test {
 async fn main() -> ExitCode {
 	println!("Running tests...");
 	run_test!(general::test_create);
+	run_test!(template::apply_without_lock);
+	run_test!(template::apply_with_existing_lock);
 	run_test!(template::file_merge_under_existing);
 	run_test!(template::file_merge_under_missing);
 	run_test!(template::file_merge_over_existing);
