@@ -44,11 +44,6 @@ use crate::commands::template::browse;
 
 #[derive(Debug, Subcommand)]
 pub enum InstanceSubcommand {
-	#[command(about = "Browse components available in an instance")]
-	Browse {
-		/// The instance whose components to browse
-		instance: Option<String>,
-	},
 	#[command(about = "List all instances")]
 	#[clap(alias = "ls")]
 	List {
@@ -113,6 +108,11 @@ pub enum InstanceSubcommand {
 	#[command(about = "Edit configuration for an instance")]
 	Edit {
 		/// The instance to edit
+		instance: Option<String>,
+	},
+	#[command(about = "Look through the contents of an instance")]
+	Browse {
+		/// The instance whose components to browse
 		instance: Option<String>,
 	},
 	#[command(about = "Import an instance from another launcher")]

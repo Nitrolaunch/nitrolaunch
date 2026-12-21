@@ -1,7 +1,7 @@
 use crate::{
 	commands::{call_plugin_subcommand, config::edit_temp_file},
 	output::{HYPHEN_POINT, icon},
-	prompt::{pick_instance_id, pick_template},
+	prompt::{pick_instance, pick_instance_id, pick_template},
 };
 use std::ops::DerefMut;
 
@@ -13,14 +13,20 @@ use color_print::{cprint, cprintln};
 use inquire::Confirm;
 use itertools::Itertools;
 use nitrolaunch::{
-	config::modifications::{ConfigModification, apply_modifications_and_write},
+	config::{
+		Config,
+		modifications::{ConfigModification, apply_modifications_and_write},
+	},
 	config_crate::template::{TemplateConfig, TemplateLoaderConfiguration},
 	core::util::versions::MinecraftVersion,
+	instance_crate::template::{ComponentMergeMode, TemplateComponent},
 	plugin_crate::hook::hooks::{DeleteTemplate, SaveTemplateConfigArg},
 	shared::{
 		NitroIcon, Side,
+		id::{InstanceID, TemplateID},
 		output::{MessageContents, NitroOutput},
 	},
+	template::{get_format, load_formats},
 };
 
 pub mod browse;
@@ -350,4 +356,137 @@ async fn consolidate(data: &mut CmdData<'_>, template: Option<String>) -> anyhow
 		.display(MessageContents::Success("Changes saved".into()));
 
 	Ok(())
+}
+
+pub async fn include(data: &mut CmdData<'_>, args: Vec<String>) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let config = data.config.get_mut();
+
+	let args = IncludeArgs::parse(args, config)?;
+
+	let instance = config
+		.instances
+		.get(&args.instance)
+		.context("Instance does not exist")?;
+	let template = config
+		.templates
+		.get_mut(&args.template)
+		.context("Template does not exist")?;
+
+	let Some(instance_dir) = instance.dir() else {
+		bail!("Instance does not have a local directory");
+	};
+
+	data.output.start_process();
+	data.output.display(MessageContents::StartProcess(format!(
+		"Including components from template {} into instance {}",
+		args.template, args.instance
+	)));
+
+	let formats = load_formats(&data.paths, &config.plugins, data.output)
+		.await
+		.context("Failed to load component formats")?;
+
+	for (format, path) in args.paths {
+		let format = get_format(&format, &formats)
+			.with_context(|| format!("Unknown component format: {format}"))?;
+
+		let component = TemplateComponent {
+			path: path.clone(),
+			format: format.id.clone(),
+			plugin: format.plugin.clone(),
+			name: None,
+			hash: String::new(),
+			merge_mode: args.merge_mode,
+		};
+
+		template
+			.include(
+				&component,
+				&format,
+				instance_dir,
+				instance.config(),
+				&data.paths,
+				&config.plugins,
+				data.output,
+			)
+			.await
+			.with_context(|| format!("Failed to include component {component:?}"))?;
+	}
+
+	data.output.display(MessageContents::Success(
+		"Components included successfully".into(),
+	));
+	data.output.end_process();
+
+	Ok(())
+}
+
+struct IncludeArgs {
+	/// (format, path)
+	paths: Vec<(String, String)>,
+	template: TemplateID,
+	instance: InstanceID,
+	merge_mode: Option<ComponentMergeMode>,
+}
+
+impl IncludeArgs {
+	fn parse(args: Vec<String>, config: &Config) -> anyhow::Result<Self> {
+		let mut mode = ArgParserMode::Format;
+		let mut paths = Vec::new();
+		let mut instance = None;
+		let mut template = None;
+		let mut merge_mode = None;
+		for arg in args {
+			match mode {
+				ArgParserMode::Format => match arg.as_str() {
+					"in" => mode = ArgParserMode::Template,
+					"from" => mode = ArgParserMode::Instance,
+					"under" => merge_mode = Some(ComponentMergeMode::MergeUnder),
+					"over" => merge_mode = Some(ComponentMergeMode::MergeOver),
+					"replace" => merge_mode = Some(ComponentMergeMode::Replace),
+					"skip" => merge_mode = Some(ComponentMergeMode::Skip),
+					"append" => merge_mode = Some(ComponentMergeMode::Append),
+					"prepend" => merge_mode = Some(ComponentMergeMode::Prepend),
+					_ => mode = ArgParserMode::Path(arg),
+				},
+				ArgParserMode::Path(format) => {
+					paths.push((format, arg));
+					mode = ArgParserMode::Format;
+				}
+				ArgParserMode::Instance => {
+					instance = Some(arg);
+					mode = ArgParserMode::Format;
+				}
+				ArgParserMode::Template => {
+					template = Some(arg);
+					mode = ArgParserMode::Format;
+				}
+			}
+		}
+
+		if paths.is_empty() {
+			bail!(
+				"No components specified. Use the syntax: <format> <path>... in <template> from <instance>"
+			);
+		}
+
+		let instance = pick_instance(instance, config)?;
+		let template = pick_template(template, config)?;
+
+		Ok(Self {
+			paths,
+			template,
+			instance,
+			merge_mode,
+		})
+	}
+}
+
+/// What the arg parser is looking for next
+enum ArgParserMode {
+	Format,
+	Path(String),
+	Template,
+	Instance,
 }
