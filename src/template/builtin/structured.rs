@@ -210,23 +210,29 @@ pub fn hash_json(value: &serde_json::Value) -> [u8; 32] {
 fn hash_json_impl(value: &serde_json::Value, hasher: &mut blake3::Hasher) {
 	match value {
 		serde_json::Value::Null => {
+			hasher.update(&[0]);
 			hasher.update(b"null");
 		}
 		serde_json::Value::Bool(b) => {
+			hasher.update(&[1]);
 			hasher.update(if *b { b"true" } else { b"false" });
 		}
 		serde_json::Value::Number(n) => {
+			hasher.update(&[2]);
 			hasher.update(n.to_string().as_bytes());
 		}
 		serde_json::Value::String(s) => {
+			hasher.update(&[3]);
 			hasher.update(s.as_bytes());
 		}
 		serde_json::Value::Array(arr) => {
+			hasher.update(&[4]);
 			for item in arr {
 				hash_json_impl(item, hasher);
 			}
 		}
 		serde_json::Value::Object(map) => {
+			hasher.update(&[5]);
 			let mut keys: Vec<_> = map.keys().collect();
 			keys.sort();
 			for key in keys {
