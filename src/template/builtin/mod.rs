@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::bail;
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentLocation,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentInfo, ComponentLocation,
 	DiscoveredComponent, TemplateComponent,
 };
 
@@ -92,5 +92,21 @@ pub fn discover_builtin_components(
 		json::discover_components(path, dir)
 	} else {
 		bail!("Unknown builtin component format: {}", format);
+	}
+}
+
+/// Inspects a builtin component from storage
+pub fn inspect_builtin_component(
+	component: &TemplateComponent,
+	storage_dir: &Path,
+) -> anyhow::Result<ComponentInfo> {
+	debug_assert_eq!(component.plugin, None);
+
+	if component.format == BUILTIN_FILE_FORMAT.id {
+		file::inspect_component(component, storage_dir)
+	} else if component.format == BUILTIN_JSON_FORMAT.id {
+		json::inspect_component(component, storage_dir)
+	} else {
+		bail!("Unknown builtin component format: {}", component.format);
 	}
 }

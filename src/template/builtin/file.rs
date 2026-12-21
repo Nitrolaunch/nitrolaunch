@@ -7,7 +7,7 @@ use std::{
 use anyhow::{Context, bail};
 use nitro_core::io::files::{create_leading_dirs, create_leading_dirs_async};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
+	ComponentApplyMode, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
 	TemplateComponent,
 };
 use nitro_shared::{NitroIcon, io::check_path, java_args::MemoryNum};
@@ -628,31 +628,15 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		let Ok(file_type) = entry.file_type() else {
 			continue;
 		};
-		let icon = if file_type.is_dir() {
-			NitroIcon::Folder
-		} else {
-			let ext = entry
-				.path()
-				.extension()
-				.unwrap_or_default()
-				.to_string_lossy()
-				.to_string();
-			FILE_ICON_ASSOCIATIONS
-				.into_iter()
-				.find(|(e, _)| e == &ext)
-				.map(|(_, icon)| *icon)
-				.unwrap_or(NitroIcon::File)
-		};
-
 		let path = entry.path();
-		let name = path
+		let file_name = path
 			.file_name()
 			.unwrap_or_default()
 			.to_string_lossy()
 			.to_string();
 		let path = path
 			.strip_prefix(dir)
-			.unwrap_or_else(|_| Path::new(&name))
+			.unwrap_or_else(|_| Path::new(&file_name))
 			.to_string_lossy()
 			.to_string();
 		let has_children = file_type.is_dir();
@@ -667,18 +651,76 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		};
 
 		out.push(DiscoveredComponent {
-			path,
-			name: Some(name),
-			icon: Some(icon),
-			preview,
+			info: component_info(path, Some(file_name), has_children, preview),
 			has_children,
 			is_usable: !file_type.is_dir(),
 		});
 	}
 
-	out.sort_by_key(|x| (!x.has_children, x.name.clone()));
+	out.sort_by_key(|x| (!x.has_children, x.info.name.clone()));
 
 	Ok(out)
+}
+
+pub fn inspect_component(
+	component: &TemplateComponent,
+	storage_dir: &Path,
+) -> anyhow::Result<ComponentInfo> {
+	let directory = dir_storage_location(component, storage_dir);
+	let (is_dir, preview) = if directory.exists() {
+		(true, None)
+	} else {
+		let file = storage_location(component, storage_dir);
+		let size = file
+			.metadata()
+			.with_context(|| format!("Failed to inspect stored file component at {:?}", file))?
+			.len() as usize;
+		(
+			false,
+			Some(MemoryNum::from_bytes(size).nicefy().to_string()),
+		)
+	};
+
+	Ok(component_info(
+		component.path.clone(),
+		component.name.clone(),
+		is_dir,
+		preview,
+	))
+}
+
+fn component_info(
+	path: String,
+	name: Option<String>,
+	is_dir: bool,
+	preview: Option<String>,
+) -> ComponentInfo {
+	let icon = if is_dir {
+		NitroIcon::Folder
+	} else {
+		let ext = Path::new(&path)
+			.extension()
+			.unwrap_or_default()
+			.to_string_lossy()
+			.to_string();
+		FILE_ICON_ASSOCIATIONS
+			.iter()
+			.find(|(extension, _)| extension == &ext)
+			.map(|(_, icon)| *icon)
+			.unwrap_or(NitroIcon::File)
+	};
+	let name = name.or_else(|| {
+		Path::new(&path)
+			.file_name()
+			.map(|name| name.to_string_lossy().to_string())
+	});
+
+	ComponentInfo {
+		path,
+		name,
+		icon: Some(icon),
+		preview,
+	}
 }
 
 fn storage_location(component: &TemplateComponent, storage_dir: &Path) -> PathBuf {

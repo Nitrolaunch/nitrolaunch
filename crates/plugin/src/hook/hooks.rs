@@ -5,7 +5,8 @@ use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentFormat, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentFormat, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
+	TemplateComponent,
 };
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
@@ -1554,8 +1555,28 @@ def_hook!(
 pub struct DiscoverComponentsArg {
 	/// The path to discover components under. If empty, operates at the root.
 	pub path: String,
+	/// The component format to discover with
+	pub format: String,
 	/// The instance's configuration
 	pub config: InstanceConfig,
 	/// The instance directory
 	pub dir: String,
+}
+
+def_hook!(
+	InspectComponents,
+	"inspect_components",
+	"Hook for inspecting components in storage",
+	InspectComponentsArg,
+	Vec<ComponentInfo>,
+	1,
+);
+
+/// Argument for the InspectComponents hook
+#[derive(Serialize, Deserialize)]
+pub struct InspectComponentsArg {
+	/// The components to inspect
+	pub components: Vec<TemplateComponent>,
+	/// The blob storage directory for components
+	pub storage_dir: String,
 }
