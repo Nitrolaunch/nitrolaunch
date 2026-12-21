@@ -784,8 +784,6 @@ fn emoji_icon(icon: NitroIcon) -> &'static str {
 		NitroIcon::Book => "📖",
 		NitroIcon::Box | NitroIcon::BoxDot | NitroIcon::BoxHighlight => "📦",
 		NitroIcon::Bus => "🚌",
-		NitroIcon::Check | NitroIcon::CheckboxFill => "✅",
-		NitroIcon::Cross | NitroIcon::FileCross => "❌",
 		NitroIcon::Delete | NitroIcon::Trash => "🗑️",
 		NitroIcon::Download => "⬇️",
 		NitroIcon::Error => "❗",
