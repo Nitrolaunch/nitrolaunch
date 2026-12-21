@@ -18,7 +18,7 @@ pub static BUILTIN_FILE_FORMAT: LazyLock<ComponentFormat> = LazyLock::new(|| Com
 	plural_name: "Files".into(),
 	icon: Some(NitroIcon::File),
 	plugin: None,
-	aliases: Vec::new(),
+	aliases: vec!["files".into()],
 	merge_modes: {
 		let mut map = HashMap::new();
 		map.insert(ComponentMergeMode::Replace, "Files will replace existing files. Directories will be replaced including all of their contents.".into());

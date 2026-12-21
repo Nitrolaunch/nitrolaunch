@@ -116,6 +116,11 @@ pub enum Command {
 		#[command(subcommand)]
 		command: TrySubcommand,
 	},
+	#[command(about = "Include components from an instance in a template")]
+	#[command(long_about = "Include components from an instance in a template.\n\n\
+        Syntax: nitro include <format> <path>... in <template> from <instance> [merge-mode]\n\
+        Repeat <format> <path> for each component. Merge mode applies to all components.")]
+	Include { args: Vec<String> },
 	#[command(about = "Manage configuration")]
 	#[clap(alias = "cfg", alias = "conf")]
 	Config {
@@ -271,6 +276,7 @@ pub async fn run_cli() -> anyhow::Result<()> {
 				instances,
 				copy,
 			} => migrate(format, instances, copy, &mut data).await,
+			Command::Include { args } => template::include(&mut data, args).await,
 			Command::Log { command } => log::run(command, &mut data).await,
 			Command::Try { command } => r#try::run(command, &mut data).await,
 			Command::Version { command } => version::run(command, &mut data).await,

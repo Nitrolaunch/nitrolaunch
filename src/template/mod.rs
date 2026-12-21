@@ -3,13 +3,17 @@ use std::{
 	path::{Path, PathBuf},
 };
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
-use nitro_core::io::{json_from_file, json_to_file};
+use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	ComponentFormat, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateData,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentFormat,
+	ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
 };
-use nitro_plugin::hook::hooks::{DiscoverComponents, DiscoverComponentsArg};
+use nitro_plugin::hook::hooks::{
+	AddComponentFormats, ApplyComponents, ApplyComponentsArg, DiscoverComponents,
+	DiscoverComponentsArg,
+};
 use nitro_shared::{
 	id::TemplateID,
 	output::{MessageContents, NitroOutput},
@@ -55,7 +59,7 @@ impl Template {
 	pub fn save(&self) -> anyhow::Result<()> {
 		let _ = std::fs::create_dir_all(&self.path);
 		let data_path = self.path.join(TEMPLATE_DATA_JSON);
-		json_to_file(&data_path, &self.data).context("Failed to save template data file")
+		json_to_file_pretty(&data_path, &self.data).context("Failed to save template data file")
 	}
 
 	/// Creates a new template from data and a path
@@ -95,6 +99,58 @@ impl Template {
 	/// Sets the consolidated configuration for the template
 	pub fn set_consolidated_config(&mut self, config: TemplateConfig) {
 		self.config = config;
+	}
+
+	/// Includes a component from an instance in the template
+	pub async fn include(
+		&mut self,
+		component: &TemplateComponent,
+		component_format: &ComponentFormat,
+		instance_dir: &Path,
+		instance_config: &InstanceConfig,
+		paths: &Paths,
+		plugins: &PluginManager,
+		o: &mut impl NitroOutput,
+	) -> anyhow::Result<()> {
+		let storage_dir = paths.internal.join("components");
+		let filled_component = if let Some(plugin) = &component_format.plugin {
+			let arg = ApplyComponentsArg {
+				components: vec![component.clone()],
+				source_dir: instance_dir.to_string_lossy().to_string(),
+				target_dir: storage_dir.to_string_lossy().to_string(),
+				apply_mode: ComponentApplyMode::Save,
+				config: instance_config.clone(),
+				merge_mode: ComponentMergeMode::MergeUnder,
+			};
+
+			let result = plugins
+				.call_hook_on_plugin(ApplyComponents, plugin, &arg, paths, o)
+				.await?;
+			let result = result.context("Plugin for this component is missing")?;
+			let result = result.result(o).await?;
+			if result.successful_components.is_empty() {
+				bail!("Failed to apply component {component:?}");
+			}
+			result.result_components.into_iter().next()
+		} else {
+			builtin::apply_builtin_component(
+				component,
+				instance_dir,
+				&storage_dir,
+				ComponentApplyMode::Save,
+			)
+			.await?
+		};
+
+		let filled_component = filled_component.unwrap_or(component.clone());
+
+		self.data.components.retain(|x| x != &filled_component);
+		self.data.components.push(filled_component);
+
+		self.save()
+			.context("Failed to save template after including component")?;
+
+		Ok(())
 	}
 }
 
@@ -190,4 +246,28 @@ pub async fn discover_components(
 	} else {
 		builtin::discover_builtin_components(&format.id, path, instance_dir)
 	}
+}
+
+/// Loads plugin and builtin component formats
+pub async fn load_formats(
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<Vec<ComponentFormat>> {
+	let mut formats = vec![BUILTIN_FILE_FORMAT.clone(), BUILTIN_JSON_FORMAT.clone()];
+
+	let results = plugins
+		.call_hook(AddComponentFormats, &(), paths, o)
+		.await?;
+	let results = results.flatten_all_results(o).await?;
+	formats.extend(results);
+
+	Ok(formats)
+}
+
+/// Gets a component format considering aliases
+pub fn get_format<'a>(format: &str, formats: &'a [ComponentFormat]) -> Option<&'a ComponentFormat> {
+	formats
+		.iter()
+		.find(|x| x.id == format || x.aliases.contains(&format.to_string()))
 }
