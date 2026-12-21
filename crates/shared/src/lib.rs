@@ -31,7 +31,7 @@ pub mod uuid;
 /// Tools for dealing with version patterns
 pub mod versions;
 
-use std::{fmt::Display, ops::Range, str::FromStr};
+use std::{borrow::Cow, fmt::Display, ops::Range, str::FromStr};
 
 use anyhow::anyhow;
 #[cfg(feature = "schema")]
@@ -177,6 +177,9 @@ pub mod later {
 pub trait SubstringExt {
 	/// Gets a substring of the string slice without panicking on out-of-bounds ranges. Out-of-bounds ranges will be clamped to the string slice's bounds.
 	fn substring(&self, range: Range<usize>) -> &str;
+
+	/// Same as substring but adds an ellipsis if the substring was shortened
+	fn substring_ellipsis(&self, range: Range<usize>) -> Cow<'_, str>;
 }
 
 impl SubstringExt for str {
@@ -185,6 +188,15 @@ impl SubstringExt for str {
 		let start = range.start.min(len);
 		let end = range.end.min(len);
 		&self[start..end]
+	}
+
+	fn substring_ellipsis(&self, range: Range<usize>) -> Cow<'_, str> {
+		let substring = self.substring(range);
+		if substring.len() < self.len() {
+			Cow::Owned(format!("{}...", substring))
+		} else {
+			Cow::Borrowed(substring)
+		}
 	}
 }
 
