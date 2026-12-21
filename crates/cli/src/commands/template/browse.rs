@@ -24,7 +24,7 @@ use tokio::{
 
 use crate::{
 	commands::CmdData,
-	output::{fit_message_width, icon},
+	output::{char_width, fit_message_width, icon},
 	prompt::{get_key, pick_instance},
 };
 
@@ -300,12 +300,12 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 					Focus::Formats => state.move_format_selection(true),
 					Focus::Components => state.component_list_state.select_next(),
 				},
-				KeyCode::Left => {
+				KeyCode::Left | KeyCode::Char('h') => {
 					if state.focus == Focus::Components {
 						state.navigate_parent()
 					}
 				}
-				KeyCode::Right => {
+				KeyCode::Right | KeyCode::Char('l') => {
 					if state.focus == Focus::Components {
 						state.enter_selected_component()
 					}
@@ -383,8 +383,10 @@ fn render(frame: &mut Frame, state: &mut State) {
 	}
 
 	let hint = match state.focus {
-		Focus::Formats => "k/j select format; tab/right enter components; esc back; q quit",
-		Focus::Components => "k/j navigate; enter open; backspace parent; tab/left formats; q quit",
+		Focus::Formats => "k/j for up/down; tab to enter components; esc/q to quit",
+		Focus::Components => {
+			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
+		}
 	};
 	let worker_status = match &state.worker_state {
 		WorkerState::Idle => "Idle".to_string(),
@@ -421,7 +423,8 @@ fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListIt
 		let name = component.name.as_deref().unwrap_or(&component.path);
 		let preview = component.preview.as_deref().unwrap_or("");
 		let preview_width = preview.chars().count().min(24).min(width / 3);
-		let name_width = width.saturating_sub(1 /* Icon width */ + preview_width + 4);
+		let ico_width = char_width(ico.chars().next().unwrap_or(' '));
+		let name_width = width.saturating_sub(ico_width + preview_width + 4);
 		let name = fit_message_width(name, name_width).into_owned();
 		let preview = fit_message_width(preview, preview_width).into_owned();
 		let line = Line::from(vec![

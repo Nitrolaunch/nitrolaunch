@@ -918,6 +918,24 @@ fn nerdfont_icon(icon: NitroIcon) -> &'static str {
 	}
 }
 
+/// Calculates visual char width. Does not handle all chars, mostly for emojis.
+pub fn char_width(c: char) -> usize {
+	if c.is_ascii() {
+		1
+	} else {
+		match c as u32 {
+			0xFFE0..=0xFFE6
+			| 0x1F300..=0x1F64F
+			| 0x1F680..=0x1F6FF
+			| 0x1F900..=0x1F9FF
+			| 0x1FA70..=0x1FAFF
+			| 0x20000..=0x2FFFD
+			| 0x30000..=0x3FFFD => 2,
+			_ => 1,
+		}
+	}
+}
+
 /// Wraps a message based on the terminal width
 fn wrap_message(message: &'_ str) -> Cow<'_, str> {
 	let Ok((width, ..)) = crossterm::terminal::size() else {
