@@ -10,7 +10,8 @@ use nitro_instance::template::{
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
-	apply_json_at_path, empty_json_for_path, grab_json, hash_json, parse_structured_path,
+	apply_json_at_path, discover_structured_components, empty_json_for_path, grab_json, hash_json,
+	parse_structured_path,
 };
 
 pub async fn apply(
@@ -110,12 +111,25 @@ pub async fn apply(
 }
 
 pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<DiscoveredComponent>> {
-	let path = if path.is_empty() {
+	let (location, raw_json_path) = path.split_once(':').unwrap_or((path, ""));
+	let path = if location.is_empty() {
 		dir.to_owned()
 	} else {
-		dir.join(path)
+		dir.join(location)
 	};
-	if !path.exists() || !path.is_dir() {
+	if !path.exists() {
+		return Ok(Vec::new());
+	}
+	if path.is_file() {
+		let data: serde_json::Value = json_from_file(&path)
+			.with_context(|| format!("Failed to read JSON component from {:?}", path))?;
+		let location = path
+			.strip_prefix(dir)
+			.unwrap_or_else(|_| Path::new(location))
+			.to_string_lossy();
+		return discover_structured_components(&data, &location, raw_json_path);
+	}
+	if !path.is_dir() || !raw_json_path.is_empty() {
 		return Ok(Vec::new());
 	}
 
@@ -153,7 +167,6 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 			.unwrap_or_else(|_| Path::new(&name))
 			.to_string_lossy()
 			.to_string();
-		let has_children = file_type.is_dir();
 
 		let preview = if file_type.is_file() {
 			std::fs::read_to_string(path)
@@ -168,12 +181,12 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 			name: Some(name),
 			icon: Some(icon),
 			preview,
-			has_children,
+			has_children: true,
 			is_usable: !file_type.is_dir(),
 		});
 	}
 
-	out.sort_by_key(|x| (!x.has_children, x.name.clone()));
+	out.sort_by_key(|x| (x.preview.is_some(), x.name.clone()));
 
 	Ok(out)
 }

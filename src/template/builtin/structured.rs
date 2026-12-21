@@ -1,6 +1,7 @@
 use anyhow::{Context, bail};
-use nitro_instance::template::ComponentMergeMode;
+use nitro_instance::template::{ComponentMergeMode, DiscoveredComponent};
 use nitro_shared::util::merge_json_objects;
+use nitro_shared::{NitroIcon, SubstringExt};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PathPart {
@@ -134,6 +135,72 @@ pub fn grab_json<'a>(
 	Some(current)
 }
 
+pub fn discover_structured_components(
+	data: &serde_json::Value,
+	location: &str,
+	json_path: &str,
+) -> anyhow::Result<Vec<DiscoveredComponent>> {
+	let parsed_path = parse_structured_path(json_path)?;
+	let data = grab_json(data, &parsed_path).with_context(|| {
+		format!("JSON component path {json_path:?} was not found in {location:?}")
+	})?;
+
+	let mut components = Vec::new();
+	let mut add_component = |name: String, path_segment: String, value: &serde_json::Value| {
+		let has_children = value.is_array() || value.is_object();
+		let json_path = if json_path.is_empty() {
+			path_segment
+		} else {
+			format!("{json_path}/{path_segment}")
+		};
+		let preview = value.to_string().substring(0..16).to_string();
+		components.push(DiscoveredComponent {
+			path: format!("{location}:{json_path}"),
+			name: Some(name),
+			icon: Some(match value {
+				serde_json::Value::Object(_) => NitroIcon::CurlyBraces,
+				serde_json::Value::Array(_) => NitroIcon::Menu,
+				serde_json::Value::String(_) => NitroIcon::Text,
+				serde_json::Value::Number(_) => NitroIcon::Hashtag,
+				serde_json::Value::Bool(true) => NitroIcon::Check,
+				serde_json::Value::Bool(false) => NitroIcon::Cross,
+				serde_json::Value::Null => NitroIcon::QuestionMark,
+			}),
+			preview: Some(preview),
+			has_children,
+			is_usable: true,
+		});
+	};
+
+	match data {
+		serde_json::Value::Object(map) => {
+			for (key, value) in map {
+				if key.is_empty() || key.contains('/') {
+					bail!(
+						"Cannot discover JSON object key {key:?}: structured paths cannot represent empty keys or keys containing '/'"
+					);
+				}
+				let path_segment = if key.starts_with('#') {
+					format!("#{key}")
+				} else {
+					key.clone()
+				};
+				add_component(key.clone(), path_segment, value);
+			}
+		}
+		serde_json::Value::Array(array) => {
+			for (index, value) in array.iter().enumerate() {
+				let name = format!("#{index}");
+				add_component(name.clone(), name, value);
+			}
+		}
+		_ => {}
+	}
+
+	components.sort_by_key(|component| (!component.has_children, component.name.clone()));
+	Ok(components)
+}
+
 pub fn hash_json(value: &serde_json::Value) -> [u8; 32] {
 	let mut hasher = blake3::Hasher::new();
 	hash_json_impl(value, &mut hasher);
@@ -174,7 +241,10 @@ fn hash_json_impl(value: &serde_json::Value, hasher: &mut blake3::Hasher) {
 mod tests {
 	use serde_json::json;
 
-	use super::{PathPart, apply_json_at_path, grab_json, parse_structured_path};
+	use super::{
+		PathPart, apply_json_at_path, discover_structured_components, grab_json,
+		parse_structured_path,
+	};
 	use nitro_instance::template::ComponentMergeMode;
 
 	#[test]
@@ -218,6 +288,38 @@ mod tests {
 			grab_json(&data, &parse_structured_path("foo/bar").unwrap()),
 			None
 		);
+	}
+
+	#[test]
+	fn structured_discovery_returns_usable_object_and_array_children() {
+		let data = json!({"section": {"object": {"enabled": true}, "items": [1, 2]}});
+		let components = discover_structured_components(&data, "settings.json", "section").unwrap();
+
+		assert_eq!(
+			components
+				.iter()
+				.map(|component| component.path.as_str())
+				.collect::<Vec<_>>(),
+			vec![
+				"settings.json:section/items",
+				"settings.json:section/object"
+			]
+		);
+		assert!(components.iter().all(|component| component.is_usable));
+		assert!(components.iter().all(|component| component.has_children));
+	}
+
+	#[test]
+	fn structured_discovery_encodes_array_indices_and_hash_keys() {
+		let data = json!({"#key": [true], "array": [false]});
+		let hash_key_components =
+			discover_structured_components(&data, "settings.json", "##key").unwrap();
+		let array_components =
+			discover_structured_components(&data, "settings.json", "array").unwrap();
+
+		assert_eq!(hash_key_components[0].path, "settings.json:##key/#0");
+		assert_eq!(array_components[0].path, "settings.json:array/#0");
+		assert_eq!(array_components[0].name.as_deref(), Some("#0"));
 	}
 
 	#[test]
