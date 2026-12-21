@@ -3,21 +3,25 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
+	TemplateComponent,
 };
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
 	apply_json_at_path, discover_structured_components, empty_json_for_path, grab_json,
-	load_structured_data, parse_structured_path, store_structured_data, transfer_structured_data,
+	load_structured_data, parse_structured_path, remove_structured_data_at_path,
+	store_structured_data, transfer_structured_data,
 };
+
+const SKIPPED_HASH: &str = "SKIPPED";
 
 pub async fn apply(
 	component: &TemplateComponent,
 	src_dir: &Path,
 	dest_dir: &Path,
 	apply_mode: ComponentApplyMode,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<TemplateComponent>> {
 	let (location_parts, raw_json_path) = component.path_parts();
 	let json_path = parse_structured_path(raw_json_path)?;
 	let merge_mode = component
@@ -43,28 +47,123 @@ pub async fn apply(
 			let hash = store_structured_data(&component_data, dest_dir)?;
 			let mut component = component.clone();
 			component.set_hash_hex(&hash);
+			Ok(Some(component))
 		}
 		ComponentApplyMode::Restore => {
 			let component_data = load_structured_data(&component.hash, src_dir)?;
 
 			let dest = dest_dir.join(location_parts);
-			if !check_path(&dest) {
+			if check_path(&dest) {
 				bail!("Destination path is invalid: {:?}", dest);
 			}
 			let _ = create_leading_dirs_async(&dest).await;
-			let mut dest_data = if dest.exists() {
+			let dest_exists = dest.exists();
+			let mut dest_data = if dest_exists {
 				json_from_file(&dest)
 					.with_context(|| format!("Failed to read JSON component from {:?}", dest))?
 			} else {
 				empty_json_for_path(&json_path)
 			};
-			apply_json_at_path(&component_data, &mut dest_data, &json_path, merge_mode)?;
+			let pretemplate_data = if dest_exists {
+				grab_json(&dest_data, &json_path).cloned()
+			} else {
+				None
+			};
+			match merge_mode {
+				ComponentMergeMode::Skip => match pretemplate_data.as_ref() {
+					Some(_) => {
+						return Ok(Some(TemplateComponent {
+							hash: SKIPPED_HASH.to_string(),
+							..component.clone()
+						}));
+					}
+					None => {}
+				},
+				ComponentMergeMode::Replace
+				| ComponentMergeMode::MergeUnder
+				| ComponentMergeMode::MergeOver
+				| ComponentMergeMode::Append
+				| ComponentMergeMode::Prepend => {}
+			}
+			let apply_merge_mode = match merge_mode {
+				ComponentMergeMode::Skip => ComponentMergeMode::Replace,
+				mode => mode,
+			};
+			apply_json_at_path(&component_data, &mut dest_data, &json_path, apply_merge_mode)?;
+			let pretemplate_component = match pretemplate_data {
+				Some(pretemplate_data) => {
+					let hash = store_structured_data(&pretemplate_data, src_dir)?;
+					let mut pretemplate_component = component.clone();
+					pretemplate_component.set_hash_hex(&hash);
+					Some(pretemplate_component)
+				}
+				None => None,
+			};
 			json_to_file_pretty(&dest, &dest_data)
 				.with_context(|| format!("Failed to write JSON to {:?}", dest))?;
+			Ok(pretemplate_component)
 		}
 		ComponentApplyMode::TransferStorage => {
 			transfer_structured_data(&component.hash, src_dir, dest_dir)?;
+			Ok(None)
 		}
+	}
+}
+
+pub async fn remove(
+	component: &TemplateComponent,
+	pretemplate_component: Option<&TemplateComponent>,
+	storage_dir: &Path,
+	dest_dir: &Path,
+	location: ComponentLocation,
+) -> anyhow::Result<()> {
+	if component.hash == SKIPPED_HASH
+		|| pretemplate_component.is_some_and(|component| component.hash == SKIPPED_HASH)
+	{
+		return Ok(());
+	}
+
+	let dest = match location {
+		ComponentLocation::Instance => dest_dir.join(component.path_parts().0),
+		ComponentLocation::Storage => {
+			bail!("Cannot remove a JSON component from shared storage")
+		}
+	};
+	if check_path(&dest) {
+		bail!("Destination path is invalid: {:?}", dest);
+	}
+	if !dest.exists() {
+		return Ok(());
+	}
+
+	let (_, raw_json_path) = component.path_parts();
+	let json_path = parse_structured_path(raw_json_path)?;
+	let component_data = load_structured_data(&component.hash, storage_dir)?;
+	let pretemplate_data = pretemplate_component
+		.map(|component| load_structured_data(&component.hash, storage_dir))
+		.transpose()?;
+	let merge_mode = component
+		.merge_mode
+		.unwrap_or(ComponentMergeMode::MergeUnder);
+	let mut dest_data: serde_json::Value = json_from_file(&dest)
+		.with_context(|| format!("Failed to read JSON component from {:?}", dest))?;
+	let changed = remove_structured_data_at_path(
+		&component_data,
+		pretemplate_data.as_ref(),
+		&mut dest_data,
+		&json_path,
+		merge_mode,
+	)?;
+	if !changed {
+		return Ok(());
+	}
+	if json_path.is_empty() && pretemplate_data.is_none() && dest_data.is_null() {
+		tokio::fs::remove_file(&dest)
+			.await
+			.with_context(|| format!("Failed to remove JSON file at {:?}", dest))?;
+	} else {
+		json_to_file_pretty(&dest, &dest_data)
+			.with_context(|| format!("Failed to write JSON to {:?}", dest))?;
 	}
 	Ok(())
 }
