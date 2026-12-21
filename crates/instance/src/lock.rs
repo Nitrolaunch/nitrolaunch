@@ -287,7 +287,7 @@ impl InstanceLockfile {
 			.retain(|x| !x.fully_equal(component));
 		self.contents
 			.pretemplate_components
-			.retain(|x| !x.fully_equal(component));
+			.retain(|x| x != component);
 	}
 
 	/// Gets the components that are in the lockfile but not in the new list of components,
@@ -299,7 +299,7 @@ impl InstanceLockfile {
 		self.contents
 			.components
 			.iter()
-			.filter(|existing| !new_components.iter().any(|new| new == *existing))
+			.filter(|existing| !new_components.iter().any(|new| new.fully_equal(existing)))
 			.cloned()
 			.collect()
 	}

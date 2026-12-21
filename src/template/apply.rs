@@ -116,7 +116,7 @@ pub async fn apply_templates(
 	// Now apply new components
 	let new_components: Vec<_> = all_components
 		.into_iter()
-		.filter(|c| !inst_lock.has_component(c))
+		.filter(|c| !inst_lock.has_exact_component(c))
 		.collect();
 	let (mut builtin_components, mut plugin_components) =
 		extract_builtin_components(&new_components);

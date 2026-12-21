@@ -3,7 +3,11 @@ mod file;
 mod json;
 mod support;
 
-pub use apply::{apply_with_existing_lock, apply_without_lock};
+pub use apply::{
+	apply_removes_stale_component, apply_updates_component_contents,
+	apply_updates_component_merge_mode, apply_updates_component_path, apply_with_existing_lock,
+	apply_without_lock,
+};
 pub use file::{
 	directory_merge_over_existing, directory_merge_over_missing, directory_merge_under_existing,
 	directory_merge_under_missing, directory_replace_existing, directory_replace_missing,
