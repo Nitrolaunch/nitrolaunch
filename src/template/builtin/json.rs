@@ -1,17 +1,15 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, bail};
-use nitro_core::io::{
-	files::create_leading_dirs_async, json_from_file, json_to_file, json_to_file_pretty,
-};
+use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
 	ComponentApplyMode, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
-	apply_json_at_path, discover_structured_components, empty_json_for_path, grab_json, hash_json,
-	parse_structured_path,
+	apply_json_at_path, discover_structured_components, empty_json_for_path, grab_json,
+	load_structured_data, parse_structured_path, store_structured_data, transfer_structured_data,
 };
 
 pub async fn apply(
@@ -42,34 +40,12 @@ pub async fn apply(
 					)
 				})?
 				.clone();
-			let hash = hash_json(&component_data);
+			let hash = store_structured_data(&component_data, dest_dir)?;
 			let mut component = component.clone();
 			component.set_hash_hex(&hash);
-
-			let bucket_path = json_bucket_path(&component, dest_dir)?;
-			let _ = create_leading_dirs_async(&bucket_path).await;
-			let mut bucket = read_json_bucket(&bucket_path)?;
-			if let Some(existing) = bucket.get(&component.hash)
-				&& existing != &component_data
-			{
-				bail!(
-					"JSON component hash {} already has different data in {:?}",
-					component.hash,
-					bucket_path
-				);
-			}
-			bucket.insert(component.hash.clone(), component_data);
-			write_json_bucket(&bucket_path, bucket)?;
 		}
 		ComponentApplyMode::Restore => {
-			let bucket_path = json_bucket_path(component, src_dir)?;
-			let bucket = read_json_bucket(&bucket_path)?;
-			let component_data = bucket.get(&component.hash).with_context(|| {
-				format!(
-					"JSON component hash {} was not found in {:?}",
-					component.hash, bucket_path
-				)
-			})?;
+			let component_data = load_structured_data(&component.hash, src_dir)?;
 
 			let dest = dest_dir.join(location_parts);
 			if !check_path(&dest) {
@@ -82,31 +58,14 @@ pub async fn apply(
 			} else {
 				empty_json_for_path(&json_path)
 			};
-			apply_json_at_path(component_data, &mut dest_data, &json_path, merge_mode)?;
+			apply_json_at_path(&component_data, &mut dest_data, &json_path, merge_mode)?;
 			json_to_file_pretty(&dest, &dest_data)
 				.with_context(|| format!("Failed to write JSON to {:?}", dest))?;
 		}
 		ComponentApplyMode::TransferStorage => {
-			let src_bucket_path = json_bucket_path(component, src_dir)?;
-			let src_bucket = read_json_bucket(&src_bucket_path)?;
-			let component_data = src_bucket.get(&component.hash).with_context(|| {
-				format!(
-					"JSON component hash {} was not found in {:?}",
-					component.hash, src_bucket_path
-				)
-			})?;
-
-			let dest_bucket_path = json_bucket_path(component, dest_dir)?;
-			if src_bucket_path == dest_bucket_path {
-				return Ok(());
-			}
-			let _ = create_leading_dirs_async(&dest_bucket_path).await;
-			let mut dest_bucket = read_json_bucket(&dest_bucket_path)?;
-			dest_bucket.insert(component.hash.clone(), component_data.clone());
-			write_json_bucket(&dest_bucket_path, dest_bucket)?;
+			transfer_structured_data(&component.hash, src_dir, dest_dir)?;
 		}
 	}
-
 	Ok(())
 }
 
@@ -189,35 +148,4 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 	out.sort_by_key(|x| (x.preview.is_some(), x.name.clone()));
 
 	Ok(out)
-}
-
-fn json_bucket_path(component: &TemplateComponent, storage_dir: &Path) -> anyhow::Result<PathBuf> {
-	let hash_prefix = component
-		.hash
-		.get(..2)
-		.context("JSON component hash must contain at least two characters")?;
-	Ok(component
-		.storage_path(storage_dir)
-		.join(format!("{hash_prefix}.json")))
-}
-
-fn read_json_bucket(path: &Path) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
-	if !path.exists() {
-		return Ok(serde_json::Map::new());
-	}
-
-	let bucket: serde_json::Value = json_from_file(path)
-		.with_context(|| format!("Failed to read JSON bucket from {:?}", path))?;
-	bucket
-		.as_object()
-		.cloned()
-		.with_context(|| format!("JSON bucket at {:?} must contain an object", path))
-}
-
-fn write_json_bucket(
-	path: &Path,
-	bucket: serde_json::Map<String, serde_json::Value>,
-) -> anyhow::Result<()> {
-	json_to_file(path, &serde_json::Value::Object(bucket))
-		.with_context(|| format!("Failed to write JSON bucket to {:?}", path))
 }

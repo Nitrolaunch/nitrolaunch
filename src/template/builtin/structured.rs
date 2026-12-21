@@ -1,4 +1,7 @@
+use std::path::{Path, PathBuf};
+
 use anyhow::{Context, bail};
+use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
 use nitro_instance::template::{ComponentMergeMode, DiscoveredComponent};
 use nitro_shared::util::merge_json_objects;
 use nitro_shared::{NitroIcon, SubstringExt};
@@ -117,6 +120,96 @@ pub fn apply_json_at_path(
 	}
 
 	Ok(())
+}
+
+pub fn store_structured_data(
+	data: &serde_json::Value,
+	storage_dir: &Path,
+) -> anyhow::Result<[u8; 32]> {
+	let hash = hash_json(data);
+	let hash_hex = hex::encode(hash);
+	let bucket_path = structured_bucket_path(&hash_hex, storage_dir)?;
+	create_leading_dirs(&bucket_path)
+		.with_context(|| format!("Failed to create directories for {:?}", bucket_path))?;
+	let mut bucket = read_structured_bucket(&bucket_path)?;
+	if let Some(existing) = bucket.get(&hash_hex)
+		&& existing != data
+	{
+		bail!(
+			"Structured data hash {} already has different data in {:?}",
+			hash_hex,
+			bucket_path
+		);
+	}
+	bucket.insert(hash_hex, data.clone());
+	write_structured_bucket(&bucket_path, bucket)?;
+	Ok(hash)
+}
+
+pub fn load_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<serde_json::Value> {
+	let bucket_path = structured_bucket_path(hash, storage_dir)?;
+	let bucket = read_structured_bucket(&bucket_path)?;
+	bucket.get(hash).cloned().with_context(|| {
+		format!(
+			"Structured data hash {} was not found in {:?}",
+			hash, bucket_path
+		)
+	})
+}
+
+pub fn transfer_structured_data(hash: &str, src_dir: &Path, dest_dir: &Path) -> anyhow::Result<()> {
+	let src_bucket_path = structured_bucket_path(hash, src_dir)?;
+	let src_bucket = read_structured_bucket(&src_bucket_path)?;
+	let data = src_bucket.get(hash).with_context(|| {
+		format!(
+			"Structured data hash {} was not found in {:?}",
+			hash, src_bucket_path
+		)
+	})?;
+
+	let dest_bucket_path = structured_bucket_path(hash, dest_dir)?;
+	if src_bucket_path == dest_bucket_path {
+		return Ok(());
+	}
+	create_leading_dirs(&dest_bucket_path)
+		.with_context(|| format!("Failed to create directories for {:?}", dest_bucket_path))?;
+	let mut dest_bucket = read_structured_bucket(&dest_bucket_path)?;
+	dest_bucket.insert(hash.to_string(), data.clone());
+	write_structured_bucket(&dest_bucket_path, dest_bucket)
+}
+
+fn structured_bucket_path(hash: &str, storage_dir: &Path) -> anyhow::Result<PathBuf> {
+	let hash_prefix = hash
+		.get(..2)
+		.context("Structured data hash must contain at least two characters")?;
+	Ok(storage_dir
+		.join("structured")
+		.join(format!("{hash_prefix}.json")))
+}
+
+fn read_structured_bucket(
+	path: &Path,
+) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+	if !path.exists() {
+		return Ok(serde_json::Map::new());
+	}
+
+	let bucket: serde_json::Value = json_from_file(path)
+		.with_context(|| format!("Failed to read structured data bucket from {:?}", path))?;
+	bucket.as_object().cloned().with_context(|| {
+		format!(
+			"Structured data bucket at {:?} must contain an object",
+			path
+		)
+	})
+}
+
+fn write_structured_bucket(
+	path: &Path,
+	bucket: serde_json::Map<String, serde_json::Value>,
+) -> anyhow::Result<()> {
+	json_to_file(path, &serde_json::Value::Object(bucket))
+		.with_context(|| format!("Failed to write structured data bucket to {:?}", path))
 }
 
 /// Grabs the requested JSON subdata from a JSON value.
