@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
+	ComponentApplyMode, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
 	TemplateComponent,
 };
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
@@ -173,6 +173,20 @@ pub async fn remove(
 	Ok(())
 }
 
+pub fn inspect_component(
+	component: &TemplateComponent,
+	storage_dir: &Path,
+) -> anyhow::Result<ComponentInfo> {
+	let component_data = load_structured_data(&component.hash, storage_dir)?;
+	Ok(
+		crate::template::builtin::structured::structured_component_info(
+			component.path.clone(),
+			component.name.clone(),
+			&component_data,
+		),
+	)
+}
+
 pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<DiscoveredComponent>> {
 	let (location, raw_json_path) = path.split_once(':').unwrap_or((path, ""));
 	let path = if location.is_empty() {
@@ -240,16 +254,18 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 		};
 
 		out.push(DiscoveredComponent {
-			path: relative_path,
-			name: Some(name),
-			icon: Some(icon),
-			preview,
+			info: ComponentInfo {
+				path: relative_path,
+				name: Some(name),
+				icon: Some(icon),
+				preview,
+			},
 			has_children: true,
 			is_usable: !file_type.is_dir(),
 		});
 	}
 
-	out.sort_by_key(|x| (x.preview.is_some(), x.name.clone()));
+	out.sort_by_key(|x| (x.info.preview.is_some(), x.info.name.clone()));
 
 	Ok(out)
 }

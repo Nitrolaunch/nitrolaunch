@@ -160,6 +160,63 @@ impl Eq for TemplateComponent {}
 /// Component that was found in an instance or storage. Represents a preview of the component.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct DiscoveredComponent {
+	/// Information about the component that was discovered
+	pub info: ComponentInfo,
+	/// Whether this component has subcomponents
+	pub has_children: bool,
+	/// Whether this component can be included or is just a branch for discovery
+	pub is_usable: bool,
+}
+
+impl DiscoveredComponent {
+	/// Creates a new DiscoveredComponent with the given path
+	pub fn new(path: String) -> Self {
+		Self {
+			info: ComponentInfo::new(path),
+			has_children: false,
+			is_usable: true,
+		}
+	}
+
+	/// Converts this DiscoveredComponent into a TemplateComponent with the given format, plugin, and hash
+	pub fn to_template_component(
+		&self,
+		format: String,
+		plugin: Option<String>,
+		hash: String,
+	) -> TemplateComponent {
+		TemplateComponent {
+			path: self.info.path.clone(),
+			format,
+			plugin,
+			name: self.info.name.clone(),
+			merge_mode: None,
+			hash,
+		}
+	}
+
+	/// Splits the path of the component into location and file parts, before and after the first colon
+	pub fn path_parts(&self) -> (&str, &str) {
+		path_parts(&self.info.path)
+	}
+
+	/// Counts the number of components in the path, separated by slashes or colons
+	pub fn path_len(&self) -> usize {
+		path_len(&self.info.path)
+	}
+}
+
+impl PartialEq for DiscoveredComponent {
+	fn eq(&self, other: &Self) -> bool {
+		self.info.path == other.info.path
+	}
+}
+
+impl Eq for DiscoveredComponent {}
+
+/// Represents information about a component, used for previews
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ComponentInfo {
 	/// Path to the component, interpreted however the format of the component wants
 	pub path: String,
 	/// Display name of the component
@@ -174,60 +231,19 @@ pub struct DiscoveredComponent {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub preview: Option<String>,
-	/// Whether this component has subcomponents
-	pub has_children: bool,
-	/// Whether this component can be included or is just a branch for discovery
-	pub is_usable: bool,
 }
 
-impl DiscoveredComponent {
-	/// Creates a new DiscoveredComponent with the given path
+impl ComponentInfo {
+	/// Creates a new ComponentInfo with the given path
 	pub fn new(path: String) -> Self {
 		Self {
 			path,
 			name: None,
 			icon: None,
 			preview: None,
-			has_children: false,
-			is_usable: true,
 		}
 	}
-
-	/// Converts this DiscoveredComponent into a TemplateComponent with the given format, plugin, and hash
-	pub fn to_template_component(
-		&self,
-		format: String,
-		plugin: Option<String>,
-		hash: String,
-	) -> TemplateComponent {
-		TemplateComponent {
-			path: self.path.clone(),
-			format,
-			plugin,
-			name: self.name.clone(),
-			merge_mode: None,
-			hash,
-		}
-	}
-
-	/// Splits the path of the component into location and file parts, before and after the first colon
-	pub fn path_parts(&self) -> (&str, &str) {
-		path_parts(&self.path)
-	}
-
-	/// Counts the number of components in the path, separated by slashes or colons
-	pub fn path_len(&self) -> usize {
-		path_len(&self.path)
-	}
 }
-
-impl PartialEq for DiscoveredComponent {
-	fn eq(&self, other: &Self) -> bool {
-		self.path == other.path
-	}
-}
-
-impl Eq for DiscoveredComponent {}
 
 /// A format for a component
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]

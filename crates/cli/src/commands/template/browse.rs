@@ -212,7 +212,7 @@ impl State {
 		};
 		if component.has_children {
 			self.component_selection_stack.push(index);
-			self.path = component.path.clone();
+			self.path = component.info.path.clone();
 			self.component_list_state.select_first();
 			self.fetch_components();
 		}
@@ -417,11 +417,16 @@ fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListIt
 	let mut items = Vec::with_capacity(components.len());
 	for component in components {
 		let ico = component
+			.info
 			.icon
 			.map(icon)
 			.unwrap_or(if component.has_children { "▸" } else { "·" });
-		let name = component.name.as_deref().unwrap_or(&component.path);
-		let preview = component.preview.as_deref().unwrap_or("");
+		let name = component
+			.info
+			.name
+			.as_deref()
+			.unwrap_or(&component.info.path);
+		let preview = component.info.preview.as_deref().unwrap_or("");
 		let preview_width = preview.chars().count().min(24).min(width / 3);
 		let ico_width = char_width(ico.chars().next().unwrap_or(' '));
 		let name_width = width.saturating_sub(ico_width + preview_width + 4);

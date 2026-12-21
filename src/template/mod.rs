@@ -7,12 +7,12 @@ use anyhow::{Context, bail};
 use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentFormat,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentFormat, ComponentInfo,
 	ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
 };
 use nitro_plugin::hook::hooks::{
 	AddComponentFormats, ApplyComponents, ApplyComponentsArg, DiscoverComponents,
-	DiscoverComponentsArg,
+	DiscoverComponentsArg, InspectComponents, InspectComponentsArg,
 };
 use nitro_shared::{
 	id::TemplateID,
@@ -231,6 +231,7 @@ pub async fn discover_components(
 	if let Some(plugin) = &format.plugin {
 		let arg = DiscoverComponentsArg {
 			path: path.to_string(),
+			format: format.id.clone(),
 			config: config.clone(),
 			dir: instance_dir.to_string_lossy().to_string(),
 		};
@@ -246,6 +247,44 @@ pub async fn discover_components(
 	} else {
 		builtin::discover_builtin_components(&format.id, path, instance_dir)
 	}
+}
+
+/// Gets information about components from storage
+pub async fn inspect_components(
+	components: &[TemplateComponent],
+	_config: &InstanceConfig,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<Vec<ComponentInfo>> {
+	let (builtin_components, plugin_components) = builtin::extract_builtin_components(components);
+	let mut out = Vec::new();
+	let storage_dir = paths.internal.join("components");
+
+	for component in builtin_components {
+		let info = builtin::inspect_builtin_component(&component, &storage_dir)?;
+		out.push(info);
+	}
+
+	let arg = InspectComponentsArg {
+		components: plugin_components,
+		storage_dir: storage_dir.to_string_lossy().to_string(),
+	};
+	let mut results = plugins.call_hook(InspectComponents, &arg, paths, o).await?;
+	while let Some(result) = results.next() {
+		let result = result.result(o).await;
+		match result {
+			Ok(result) => out.extend(result),
+			Err(e) => {
+				o.display(MessageContents::Warning(format!(
+					"Failed to inspect components from plugin: {:?}",
+					e
+				)));
+			}
+		}
+	}
+
+	Ok(out)
 }
 
 /// Loads plugin and builtin component formats

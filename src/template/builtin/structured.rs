@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
-use nitro_instance::template::{ComponentMergeMode, DiscoveredComponent};
+use nitro_instance::template::{ComponentInfo, ComponentMergeMode, DiscoveredComponent};
 use nitro_shared::util::merge_json_objects;
 use nitro_shared::{NitroIcon, SubstringExt};
 
@@ -408,20 +408,8 @@ pub fn discover_structured_components(
 		} else {
 			format!("{json_path}/{path_segment}")
 		};
-		let preview = value.to_string().substring_ellipsis(0..16).to_string();
 		components.push(DiscoveredComponent {
-			path: format!("{location}:{json_path}"),
-			name: Some(name),
-			icon: Some(match value {
-				serde_json::Value::Object(_) => NitroIcon::CurlyBraces,
-				serde_json::Value::Array(_) => NitroIcon::Menu,
-				serde_json::Value::String(_) => NitroIcon::Text,
-				serde_json::Value::Number(_) => NitroIcon::Hashtag,
-				serde_json::Value::Bool(true) => NitroIcon::Check,
-				serde_json::Value::Bool(false) => NitroIcon::Cross,
-				serde_json::Value::Null => NitroIcon::QuestionMark,
-			}),
-			preview: Some(preview),
+			info: structured_component_info(format!("{location}:{json_path}"), Some(name), value),
 			has_children,
 			is_usable: true,
 		});
@@ -452,8 +440,31 @@ pub fn discover_structured_components(
 		_ => {}
 	}
 
-	components.sort_by_key(|component| (!component.has_children, component.name.clone()));
+	components.sort_by_key(|component| (!component.has_children, component.info.name.clone()));
 	Ok(components)
+}
+
+pub fn structured_component_info(
+	path: String,
+	name: Option<String>,
+	value: &serde_json::Value,
+) -> ComponentInfo {
+	let icon = match value {
+		serde_json::Value::Object(_) => NitroIcon::CurlyBraces,
+		serde_json::Value::Array(_) => NitroIcon::Menu,
+		serde_json::Value::String(_) => NitroIcon::Text,
+		serde_json::Value::Number(_) => NitroIcon::Hashtag,
+		serde_json::Value::Bool(true) => NitroIcon::Check,
+		serde_json::Value::Bool(false) => NitroIcon::Cross,
+		serde_json::Value::Null => NitroIcon::QuestionMark,
+	};
+
+	ComponentInfo {
+		path,
+		name,
+		icon: Some(icon),
+		preview: Some(value.to_string().substring_ellipsis(0..16).to_string()),
+	}
 }
 
 pub fn hash_json(value: &serde_json::Value) -> [u8; 32] {
@@ -559,7 +570,7 @@ mod tests {
 		assert_eq!(
 			components
 				.iter()
-				.map(|component| component.path.as_str())
+				.map(|component| component.info.path.as_str())
 				.collect::<Vec<_>>(),
 			vec![
 				"settings.json:section/items",
@@ -578,9 +589,9 @@ mod tests {
 		let array_components =
 			discover_structured_components(&data, "settings.json", "array").unwrap();
 
-		assert_eq!(hash_key_components[0].path, "settings.json:##key/#0");
-		assert_eq!(array_components[0].path, "settings.json:array/#0");
-		assert_eq!(array_components[0].name.as_deref(), Some("#0"));
+		assert_eq!(hash_key_components[0].info.path, "settings.json:##key/#0");
+		assert_eq!(array_components[0].info.path, "settings.json:array/#0");
+		assert_eq!(array_components[0].info.name.as_deref(), Some("#0"));
 	}
 
 	#[test]
