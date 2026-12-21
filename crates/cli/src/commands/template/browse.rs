@@ -421,7 +421,7 @@ fn component_items(components: &[DiscoveredComponent], width: u16) -> Vec<ListIt
 		let name = component.name.as_deref().unwrap_or(&component.path);
 		let preview = component.preview.as_deref().unwrap_or("");
 		let preview_width = preview.chars().count().min(24).min(width / 3);
-		let name_width = width.saturating_sub(ico.chars().count() + preview_width + 4);
+		let name_width = width.saturating_sub(1 /* Icon width */ + preview_width + 4);
 		let name = fit_message_width(name, name_width).into_owned();
 		let preview = fit_message_width(preview, preview_width).into_owned();
 		let line = Line::from(vec![
