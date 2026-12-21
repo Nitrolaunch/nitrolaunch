@@ -34,6 +34,10 @@ async fn main() -> ExitCode {
 	run_test!(general::test_create);
 	run_test!(template::apply_without_lock);
 	run_test!(template::apply_with_existing_lock);
+	run_test!(template::apply_removes_stale_component);
+	run_test!(template::apply_updates_component_contents);
+	run_test!(template::apply_updates_component_path);
+	run_test!(template::apply_updates_component_merge_mode);
 	run_test!(template::file_merge_under_existing);
 	run_test!(template::file_merge_under_missing);
 	run_test!(template::file_merge_over_existing);
