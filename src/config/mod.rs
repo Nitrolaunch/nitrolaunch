@@ -383,19 +383,13 @@ fn default_config() -> serde_json::Value {
 				"example": "microsoft"
 			},
 			"default_account": "example",
-			"templates": {
-				"1.21": {
-					"version": "1.21.11",
-					"loader": "vanilla"
-				}
-			},
 			"instances": {
 				"example-client": {
-					"from": "1.21",
+					"version": "1.21.11",
 					"type": "client"
 				},
 				"example-server": {
-					"from": "1.21",
+					"version": "1.21.11",
 					"type": "server"
 				}
 			}

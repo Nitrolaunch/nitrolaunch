@@ -1,25 +1,27 @@
-use std::{process::ExitCode, sync::atomic::AtomicBool};
+use std::{process::ExitCode, sync::atomic::AtomicUsize};
 
 use nitrolaunch::{
 	config::Config,
 	core::auth_crate::mc::ClientId,
 	io::paths::Paths,
 	plugin::PluginManager,
-	shared::output::{MessageLevel, Simple},
+	shared::output::{MessageLevel, NitroOutput, Simple},
 };
 
 mod general;
 mod template;
 
-static FAILURE: AtomicBool = AtomicBool::new(false);
+static TOTAL: AtomicUsize = AtomicUsize::new(0);
+static FAILED: AtomicUsize = AtomicUsize::new(0);
 
 macro_rules! run_test {
 	($test:path) => {{
 		print!("Running test: {}", stringify!($test));
 		let runtime = TestRuntime::new(stringify!($test)).expect("Failed to create test runtime");
+		TOTAL.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 		if let Err(error) = $test(&runtime).await {
 			println!("  FAIL\n{error:?}");
-			FAILURE.store(true, std::sync::atomic::Ordering::SeqCst);
+			FAILED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 		} else {
 			println!("  PASS");
 		}
@@ -59,8 +61,11 @@ async fn main() -> ExitCode {
 	run_test!(template::directory_skip_existing);
 	run_test!(template::directory_skip_missing);
 
-	if FAILURE.load(std::sync::atomic::Ordering::SeqCst) {
-		println!("Some tests failed");
+	let total = TOTAL.load(std::sync::atomic::Ordering::SeqCst);
+	let failed = FAILED.load(std::sync::atomic::Ordering::SeqCst);
+	println!("{}/{} tests passed", total - failed, total);
+	if failed > 0 {
+		println!("ERR: {} tests failed", failed);
 		ExitCode::FAILURE
 	} else {
 		println!("All tests passed");
@@ -88,14 +93,20 @@ impl TestRuntime {
 		Ok(Self { paths })
 	}
 
+	#[allow(dead_code)]
 	async fn config(&self) -> anyhow::Result<Config> {
+		self.config_with_output(&mut Simple(MessageLevel::Trace))
+			.await
+	}
+
+	async fn config_with_output(&self, o: &mut impl NitroOutput) -> anyhow::Result<Config> {
 		Config::load(
 			&Config::get_path(&self.paths),
 			PluginManager::new(&self.paths),
 			true,
 			&self.paths,
 			ClientId::new(String::new()),
-			&mut Simple(MessageLevel::Trace),
+			o,
 		)
 		.await
 	}
