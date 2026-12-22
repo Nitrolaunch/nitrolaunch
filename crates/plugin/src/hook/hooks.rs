@@ -5,8 +5,8 @@ use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentFormat, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
-	TemplateComponent,
+	ComponentApplyMode, ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode,
+	DiscoveredComponent, TemplateComponent,
 };
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
@@ -23,7 +23,7 @@ use nitro_shared::versions::VersionPattern;
 use nitro_shared::{Side, versions::VersionInfo};
 use serde::{Deserialize, Serialize};
 
-use crate::control::Control;
+use crate::control::{Control, ControlSchema};
 
 use super::Hook;
 
@@ -1579,4 +1579,86 @@ pub struct InspectComponentsArg {
 	pub components: Vec<TemplateComponent>,
 	/// The blob storage directory for components
 	pub storage_dir: String,
+}
+
+def_hook!(
+	GetComponentContents,
+	"get_component_contents",
+	"Hook for getting the contents of a component for editing",
+	GetComponentContentsArg,
+	ComponentContents,
+	1,
+);
+
+/// Argument for the GetComponentContents hook
+#[derive(Serialize, Deserialize)]
+pub struct GetComponentContentsArg {
+	/// The component to get the contents of. For stored components, this is
+	/// always the highest-level component registered in the template.
+	pub component: TemplateComponent,
+	/// Subpath to get contents from for stored/template components. This is
+	/// relative to `component` and uses the component format's path syntax.
+	#[serde(default)]
+	pub subpath: Option<String>,
+	/// The location of the component. For instance components, `subpath` is
+	/// normally `None` and `component.path` identifies the selected component.
+	pub location: ComponentLocation,
+	/// The directory to get the contents from, either the blob storage directory or instance directory
+	pub src_dir: String,
+}
+
+/// The contents of a component
+#[derive(Serialize, Deserialize)]
+pub enum ComponentContents {
+	/// Control-based contents
+	Control {
+		/// The schema for the control
+		schema: ControlSchema,
+		/// The value of the component
+		value: serde_json::Value,
+	},
+	/// Text-editor contents
+	Text(String),
+	/// Exploration contents
+	Explore(Vec<ComponentInfo>),
+}
+
+impl Default for ComponentContents {
+	fn default() -> Self {
+		Self::Control {
+			schema: ControlSchema::default(),
+			value: serde_json::Value::Null,
+		}
+	}
+}
+
+def_hook!(
+	EditComponent,
+	"edit_component",
+	"Hook for editing a component",
+	EditComponentArg,
+	Option<TemplateComponent>,
+	1,
+);
+
+/// Argument for the EditComponent hook
+#[derive(Serialize, Deserialize)]
+pub struct EditComponentArg {
+	/// The component to edit.
+	/// For stored components, this is always the highest-level component
+	/// registered in the template, and the rest of the path to edit is under
+	/// `subpath`.
+	pub component: TemplateComponent,
+	/// Subpath to edit for stored/template components. This is relative to
+	/// `component` and uses the component format's path syntax.
+	pub subpath: Option<String>,
+	/// The location of the component, either in storage or in an instance
+	pub location: ComponentLocation,
+	/// The directory to edit the component from, either the blob storage directory or instance directory
+	pub src_dir: String,
+	/// New value for the component
+	pub new_contents: ComponentContents,
+	/// Whether the component data with this hash is used in other templates.
+	/// If this is false, the old data before editing can be removed from storage.
+	pub is_still_used: bool,
 }

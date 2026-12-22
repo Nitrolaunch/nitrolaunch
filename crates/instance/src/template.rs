@@ -231,6 +231,10 @@ pub struct ComponentInfo {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub preview: Option<String>,
+	/// The mode to use when editing this component, if it is editable
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub edit_mode: Option<ComponentEditMode>,
 }
 
 impl ComponentInfo {
@@ -241,6 +245,7 @@ impl ComponentInfo {
 			name: None,
 			icon: None,
 			preview: None,
+			edit_mode: None,
 		}
 	}
 }
@@ -324,6 +329,18 @@ pub enum ComponentMergeMode {
 	Append,
 	/// Prepend the component to the existing destination components
 	Prepend,
+}
+
+/// Mode for editing a component
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentEditMode {
+	/// Edit the component with a control
+	Control,
+	/// Edit the component with a text editor
+	Text,
+	/// Edit the component by viewing subcomponents. Used when editing a template.
+	Explore,
 }
 
 fn path_parts(path: &str) -> (&str, &str) {

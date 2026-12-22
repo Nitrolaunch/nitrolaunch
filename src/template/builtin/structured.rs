@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
-use nitro_instance::template::{ComponentInfo, ComponentMergeMode, DiscoveredComponent};
+use nitro_instance::template::{
+	ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
+};
+use nitro_plugin::{control::ControlSchema, hook::hooks::ComponentContents};
 use nitro_shared::util::merge_json_objects;
 use nitro_shared::{NitroIcon, SubstringExt};
 
@@ -319,6 +322,25 @@ pub fn load_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<se
 	})
 }
 
+pub fn remove_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<()> {
+	let bucket_path = structured_bucket_path(hash, storage_dir)?;
+	if !bucket_path.exists() {
+		return Ok(());
+	}
+	let mut bucket = read_structured_bucket(&bucket_path)?;
+	if bucket.remove(hash).is_none() {
+		return Ok(());
+	}
+	if bucket.is_empty() {
+		std::fs::remove_file(&bucket_path).with_context(|| {
+			format!("Failed to remove empty structured bucket {:?}", bucket_path)
+		})?;
+	} else {
+		write_structured_bucket(&bucket_path, bucket)?;
+	}
+	Ok(())
+}
+
 pub fn transfer_structured_data(hash: &str, src_dir: &Path, dest_dir: &Path) -> anyhow::Result<()> {
 	let src_bucket_path = structured_bucket_path(hash, src_dir)?;
 	let src_bucket = read_structured_bucket(&src_bucket_path)?;
@@ -444,6 +466,70 @@ pub fn discover_structured_components(
 	Ok(components)
 }
 
+pub fn component_contents(
+	value: &serde_json::Value,
+	subpath: &str,
+) -> anyhow::Result<ComponentContents> {
+	match value {
+		serde_json::Value::Object(map) => {
+			let mut components = Vec::with_capacity(map.len());
+			for (key, value) in map {
+				let path_segment = if key.starts_with('#') {
+					format!("#{key}")
+				} else {
+					key.clone()
+				};
+				let path = join_structured_path(subpath, &path_segment);
+				components.push(structured_component_info(path, Some(key.clone()), value));
+			}
+			Ok(ComponentContents::Explore(components))
+		}
+		serde_json::Value::Array(values) => Ok(ComponentContents::Explore(
+			values
+				.iter()
+				.enumerate()
+				.map(|(index, value)| {
+					let segment = format!("#{index}");
+					structured_component_info(
+						join_structured_path(subpath, &segment),
+						Some(segment),
+						value,
+					)
+				})
+				.collect(),
+		)),
+		serde_json::Value::Bool(_) => Ok(ComponentContents::Control {
+			schema: ControlSchema::Boolean,
+			value: value.clone(),
+		}),
+		serde_json::Value::String(_) => Ok(ComponentContents::Control {
+			schema: ControlSchema::String { lowercase: false },
+			value: value.clone(),
+		}),
+		serde_json::Value::Number(_) => Ok(ComponentContents::Control {
+			schema: ControlSchema::Number {
+				min: None,
+				max: None,
+				step: 1.0,
+				slider: false,
+			},
+			value: value.clone(),
+		}),
+		serde_json::Value::Null => Ok(ComponentContents::Control {
+			schema: ControlSchema::Json,
+			value: value.clone(),
+		}),
+	}
+}
+
+fn join_structured_path(parent: &str, child: &str) -> String {
+	if parent.is_empty() {
+		child.to_string()
+	} else {
+		format!("{parent}/{child}")
+	}
+}
+
 pub fn structured_component_info(
 	path: String,
 	name: Option<String>,
@@ -464,6 +550,7 @@ pub fn structured_component_info(
 		name,
 		icon: Some(icon),
 		preview: Some(value.to_string().substring_ellipsis(0..16).to_string()),
+		edit_mode: Some(ComponentEditMode::Control),
 	}
 }
 

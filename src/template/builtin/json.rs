@@ -3,15 +3,16 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
-	TemplateComponent,
+	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
+	DiscoveredComponent, TemplateComponent,
 };
+use nitro_plugin::hook::hooks::ComponentContents;
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
-	apply_json_at_path, discover_structured_components, empty_json_for_path, grab_json,
-	load_structured_data, parse_structured_path, remove_structured_data_at_path,
-	store_structured_data, transfer_structured_data,
+	apply_json_at_path, component_contents, discover_structured_components, empty_json_for_path,
+	grab_json, load_structured_data, parse_structured_path, remove_structured_data,
+	remove_structured_data_at_path, store_structured_data, transfer_structured_data,
 };
 
 const SKIPPED_HASH: &str = "SKIPPED";
@@ -187,6 +188,94 @@ pub fn inspect_component(
 	)
 }
 
+pub fn get_component_contents(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: ComponentLocation,
+	src_dir: &Path,
+) -> anyhow::Result<ComponentContents> {
+	let (data, path) = match location {
+		ComponentLocation::Storage => {
+			let data = load_structured_data(&component.hash, src_dir)?;
+			let path = parse_structured_path(subpath.unwrap_or_default())?;
+			(data, path)
+		}
+		ComponentLocation::Instance => {
+			let (location, raw_json_path) = component.path_parts();
+			let path = parse_structured_path(raw_json_path)?;
+			let file = src_dir.join(location);
+			if check_path(&file) {
+				bail!("Component path is invalid: {:?}", file);
+			}
+			let data = json_from_file(&file)
+				.with_context(|| format!("Failed to read JSON component from {:?}", file))?;
+			(data, path)
+		}
+	};
+
+	let selected = grab_json(&data, &path).context("Path did not exist")?;
+	component_contents(selected, subpath.unwrap_or_default())
+}
+
+pub fn edit_component(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: ComponentLocation,
+	src_dir: &Path,
+	new_contents: &ComponentContents,
+	is_still_used: bool,
+) -> anyhow::Result<Option<TemplateComponent>> {
+	let ComponentContents::Control { value, .. } = new_contents else {
+		bail!("JSON components can only be edited with a control value");
+	};
+
+	match location {
+		ComponentLocation::Storage => {
+			let mut data = load_structured_data(&component.hash, src_dir)?;
+			let path = parse_structured_path(subpath.unwrap_or_default())?;
+			if grab_json(&data, &path).is_none() {
+				bail!(
+					"JSON component subpath {:?} was not found in {:?}",
+					subpath.unwrap_or_default(),
+					component.path
+				);
+			}
+			apply_json_at_path(value, &mut data, &path, ComponentMergeMode::Replace)?;
+			let hash = store_structured_data(&data, src_dir)?;
+			let mut updated = component.clone();
+			updated.set_hash_hex(&hash);
+			if !is_still_used && updated.hash != component.hash {
+				remove_structured_data(&component.hash, src_dir)?;
+			}
+			Ok(Some(updated))
+		}
+		ComponentLocation::Instance => {
+			if subpath.is_some_and(|subpath| !subpath.is_empty()) {
+				bail!("Subpaths are only supported for stored JSON components");
+			}
+			let (location, raw_json_path) = component.path_parts();
+			let path = parse_structured_path(raw_json_path)?;
+			let file = src_dir.join(location);
+			if check_path(&file) {
+				bail!("Component path is invalid: {:?}", file);
+			}
+			let mut data: serde_json::Value = json_from_file(&file)
+				.with_context(|| format!("Failed to read JSON component from {:?}", file))?;
+			if grab_json(&data, &path).is_none() {
+				bail!(
+					"JSON component path {:?} was not found in {:?}",
+					raw_json_path,
+					file
+				);
+			}
+			apply_json_at_path(value, &mut data, &path, ComponentMergeMode::Replace)?;
+			json_to_file_pretty(&file, &data)
+				.with_context(|| format!("Failed to write JSON to {:?}", file))?;
+			Ok(None)
+		}
+	}
+}
+
 pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<DiscoveredComponent>> {
 	let (location, raw_json_path) = path.split_once(':').unwrap_or((path, ""));
 	let path = if location.is_empty() {
@@ -259,6 +348,7 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 				name: Some(name),
 				icon: Some(icon),
 				preview,
+				edit_mode: Some(ComponentEditMode::Explore),
 			},
 			has_children: true,
 			is_usable: !file_type.is_dir(),

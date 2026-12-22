@@ -66,6 +66,10 @@ async fn main() -> ExitCode {
 	run_test!(template::directory_replace_missing);
 	run_test!(template::directory_skip_existing);
 	run_test!(template::directory_skip_missing);
+	run_test!(template::edit_instance_file_component);
+	run_test!(template::edit_stored_file_component);
+	run_test!(template::edit_instance_json_component);
+	run_test!(template::edit_stored_json_component);
 
 	let total = TOTAL.load(std::sync::atomic::Ordering::SeqCst);
 	let failed = FAILED.load(std::sync::atomic::Ordering::SeqCst);

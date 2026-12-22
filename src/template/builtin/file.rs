@@ -7,9 +7,10 @@ use std::{
 use anyhow::{Context, bail};
 use nitro_core::io::files::{create_leading_dirs, create_leading_dirs_async};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
-	TemplateComponent,
+	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
+	DiscoveredComponent, TemplateComponent,
 };
+use nitro_plugin::hook::hooks::ComponentContents;
 use nitro_shared::{NitroIcon, io::check_path, java_args::MemoryNum};
 use tar::Archive;
 
@@ -39,6 +40,19 @@ static FILE_ICON_ASSOCIATIONS: &[(&str, NitroIcon)] = &[
 	("bmp", NitroIcon::Picture),
 ];
 
+static EDITABLE_FILES: &[&str] = &[
+	"txt",
+	"json",
+	"xml",
+	"yml",
+	"yaml",
+	"toml",
+	"properties",
+	"ini",
+	"cfg",
+	"conf",
+];
+
 pub async fn apply(
 	component: &TemplateComponent,
 	src_dir: &Path,
@@ -59,15 +73,6 @@ pub async fn apply(
 		return Ok(Some(new_component));
 	}
 
-	let src = match apply_mode.source_location() {
-		ComponentLocation::Storage => storage_location(component, src_dir),
-		ComponentLocation::Instance => src_dir.join(&component.path),
-	};
-	let dest = match apply_mode.destination_location() {
-		ComponentLocation::Storage => storage_location(component, dest_dir),
-		ComponentLocation::Instance => dest_dir.join(&component.path),
-	};
-
 	let merge_mode = component.merge_mode.unwrap_or(ComponentMergeMode::Skip);
 
 	match apply_mode {
@@ -76,14 +81,18 @@ pub async fn apply(
 			restore_file(component, src_dir, dest_dir, merge_mode, true).await
 		}
 		ComponentApplyMode::TransferStorage => {
-			let src_if_dir = dir_storage_location(component, src_dir);
-			let dest_if_dir = dir_storage_location(component, dest_dir);
-			let is_dir = match apply_mode.source_location() {
-				ComponentLocation::Storage => !src.exists() && src_if_dir.exists(),
-				ComponentLocation::Instance => src.is_dir(),
+			let (is_dir, src) = match apply_mode.source_location() {
+				ComponentLocation::Storage => storage_component_path(component, src_dir),
+				ComponentLocation::Instance => {
+					let src = src_dir.join(&component.path);
+					(src.is_dir(), src)
+				}
 			};
-			let src = if is_dir { src_if_dir } else { src };
-			let dest = if is_dir { dest_if_dir } else { dest };
+			let dest = match apply_mode.destination_location() {
+				ComponentLocation::Storage if is_dir => dir_storage_location(component, dest_dir),
+				ComponentLocation::Storage => storage_location(component, dest_dir),
+				ComponentLocation::Instance => dest_dir.join(&component.path),
+			};
 			if dest.exists() {
 				return Ok(None);
 			}
@@ -152,14 +161,8 @@ async fn restore_file(
 	merge_mode: ComponentMergeMode,
 	save_pretemplate: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
-	let src = storage_location(component, storage_dir);
-	let src_if_dir = dir_storage_location(component, storage_dir);
+	let (is_dir, src) = storage_component_path(component, storage_dir);
 	let dest = dest_dir.join(&component.path);
-
-	let is_dir = match src.exists() {
-		true => false,
-		false => src_if_dir.exists(),
-	};
 
 	if check_path(&dest) {
 		bail!("Destination path is invalid: {:?}", dest);
@@ -176,8 +179,6 @@ async fn restore_file(
 			..component.clone()
 		}));
 	}
-	let src = if is_dir { src_if_dir } else { src };
-
 	// Save the pretemplate component if it exists
 	let pretemplate_component = if save_pretemplate && dest.exists() {
 		let hash = store_file(component, dest_dir, storage_dir)
@@ -272,22 +273,18 @@ pub async fn remove(
 		return Ok(());
 	}
 
-	let dest = match location {
-		ComponentLocation::Storage => storage_location(component, dest_dir),
-		ComponentLocation::Instance => dest_dir.join(&component.path),
-	};
-	let dest_if_dir = dir_storage_location(component, dest_dir);
-
-	let is_dir = match location {
-		ComponentLocation::Storage => !dest.exists() && dest_if_dir.exists(),
-		ComponentLocation::Instance => dest.is_dir(),
+	let (is_dir, dest) = match location {
+		ComponentLocation::Storage => storage_component_path(component, dest_dir),
+		ComponentLocation::Instance => {
+			let dest = dest_dir.join(&component.path);
+			(dest.is_dir(), dest)
+		}
 	};
 
 	let merge_mode = component.merge_mode.unwrap_or(ComponentMergeMode::Skip);
 
 	match location {
 		ComponentLocation::Storage => {
-			let dest = if is_dir { dest_if_dir } else { dest };
 			let _ = tokio::fs::remove_file(&dest).await;
 		}
 		ComponentLocation::Instance => {
@@ -574,6 +571,255 @@ fn index_directory_archive(
 	}
 	Ok(index)
 }
+
+pub async fn get_component_contents(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: ComponentLocation,
+	src_dir: &Path,
+) -> anyhow::Result<ComponentContents> {
+	match location {
+		ComponentLocation::Instance => {
+			if subpath.is_some_and(|subpath| !subpath.is_empty()) {
+				bail!("Subpaths are only supported for stored file components");
+			}
+			let path = src_dir.join(&component.path);
+			if check_path(&path) {
+				bail!("Component path is invalid: {:?}", path);
+			}
+			if path.is_dir() {
+				let children = discover_components(&component.path, src_dir)?
+					.into_iter()
+					.map(|component| component.info)
+					.collect();
+				Ok(ComponentContents::Explore(children))
+			} else {
+				let contents = std::fs::read_to_string(&path)
+					.with_context(|| format!("Failed to read text component at {:?}", path))?;
+				Ok(ComponentContents::Text(contents))
+			}
+		}
+		ComponentLocation::Storage => {
+			let subpath = relative_subpath(subpath)?;
+			let (is_dir, path) = storage_component_path(component, src_dir);
+			if is_dir {
+				let index = index_directory_archive(&path, true)?;
+				let selected_path = path.join(&subpath);
+				let selected = if subpath.as_os_str().is_empty() {
+					Path::new("")
+				} else {
+					subpath.as_path()
+				};
+				if subpath.as_os_str().is_empty() || index.directories.contains(selected) {
+					Ok(ComponentContents::Explore(archive_children(
+						&index, selected,
+					)))
+				} else {
+					let contents = index
+						.files
+						.get(selected)
+						.with_context(|| {
+							format!(
+								"Stored component subpath {:?} does not exist in {:?}",
+								subpath, component.path
+							)
+						})?
+						.clone();
+					let contents = String::from_utf8(contents).with_context(|| {
+						format!(
+							"Stored component at {:?} is not valid UTF-8 text",
+							selected_path
+						)
+					})?;
+					Ok(ComponentContents::Text(contents))
+				}
+			} else {
+				if !subpath.as_os_str().is_empty() {
+					bail!("Subpaths cannot be used with stored file components");
+				}
+				let contents = std::fs::read_to_string(&path)
+					.with_context(|| format!("Failed to read text component at {:?}", path))?;
+				Ok(ComponentContents::Text(contents))
+			}
+		}
+	}
+}
+
+pub async fn edit_component(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: ComponentLocation,
+	src_dir: &Path,
+	new_contents: &ComponentContents,
+	is_still_used: bool,
+) -> anyhow::Result<Option<TemplateComponent>> {
+	let ComponentContents::Text(contents) = new_contents else {
+		bail!("File components can only be edited as text");
+	};
+
+	match location {
+		ComponentLocation::Instance => {
+			if subpath.is_some_and(|subpath| !subpath.is_empty()) {
+				bail!("Subpaths are only supported for stored file components");
+			}
+			let path = src_dir.join(&component.path);
+			if check_path(&path) {
+				bail!("Component path is invalid: {:?}", path);
+			}
+			if !path.is_file() {
+				bail!("File component is not a regular file: {:?}", path);
+			}
+			std::fs::write(&path, contents)
+				.with_context(|| format!("Failed to write text component at {:?}", path))?;
+			Ok(None)
+		}
+		ComponentLocation::Storage => {
+			let subpath = relative_subpath(subpath)?;
+			let (is_dir, old_path) = storage_component_path(component, src_dir);
+			let mut updated = component.clone();
+			if is_dir {
+				if subpath.as_os_str().is_empty() {
+					bail!("A stored directory must be explored to edit one of its files");
+				}
+				let mut index = index_directory_archive(&old_path, true)?;
+				let stored_contents = index.files.get_mut(&subpath).with_context(|| {
+					format!("Stored component subpath is not a file: {:?}", subpath)
+				})?;
+				*stored_contents = contents.as_bytes().to_vec();
+				let hash = hash_directory_index(&index)?;
+				updated.set_hash_hex(&hash);
+				store_directory(&index, &updated, src_dir)?;
+			} else {
+				if !subpath.as_os_str().is_empty() {
+					bail!("Subpaths cannot be used with stored file components");
+				}
+				let hash = *blake3::hash(contents.as_bytes()).as_bytes();
+				updated.set_hash_hex(&hash);
+				store_file_contents(&updated, src_dir, contents.as_bytes())?;
+			}
+
+			if !is_still_used && updated.hash != component.hash {
+				remove_stored_component(component, src_dir, is_dir)?;
+			}
+			Ok(Some(updated))
+		}
+	}
+}
+
+fn relative_subpath(subpath: Option<&str>) -> anyhow::Result<PathBuf> {
+	let path = PathBuf::from(subpath.unwrap_or_default());
+	if path.is_absolute() || check_path(&path) {
+		bail!("Invalid stored component subpath: {subpath:?}");
+	}
+	Ok(path)
+}
+
+fn storage_component_path(component: &TemplateComponent, storage_dir: &Path) -> (bool, PathBuf) {
+	let file = storage_location(component, storage_dir);
+	let directory = dir_storage_location(component, storage_dir);
+	if file.exists() || !directory.exists() {
+		(false, file)
+	} else {
+		(true, directory)
+	}
+}
+
+fn archive_children(index: &DirectoryArchiveIndex, parent: &Path) -> Vec<ComponentInfo> {
+	let mut children = std::collections::BTreeMap::<PathBuf, bool>::new();
+	for directory in &index.directories {
+		if directory.parent().unwrap_or_else(|| Path::new("")) == parent {
+			children.insert(directory.clone(), true);
+		}
+	}
+	for file in index.files.keys() {
+		if file.parent().unwrap_or_else(|| Path::new("")) == parent {
+			children.insert(file.clone(), false);
+		}
+	}
+
+	children
+		.into_iter()
+		.map(|(path, is_dir)| {
+			let name = path
+				.file_name()
+				.unwrap_or_default()
+				.to_string_lossy()
+				.to_string();
+			component_info(path.to_string_lossy().to_string(), Some(name), is_dir, None)
+		})
+		.collect()
+}
+
+fn store_file_contents(
+	component: &TemplateComponent,
+	storage_dir: &Path,
+	contents: &[u8],
+) -> anyhow::Result<()> {
+	let path = storage_location(component, storage_dir);
+	if path.exists() {
+		return Ok(());
+	}
+	create_leading_dirs(&path)
+		.with_context(|| format!("Failed to create directories for {:?}", path))?;
+	std::fs::write(&path, contents)
+		.with_context(|| format!("Failed to store edited component at {:?}", path))
+}
+
+fn remove_stored_component(
+	component: &TemplateComponent,
+	storage_dir: &Path,
+	is_dir: bool,
+) -> anyhow::Result<()> {
+	let path = if is_dir {
+		dir_storage_location(component, storage_dir)
+	} else {
+		storage_location(component, storage_dir)
+	};
+	std::fs::remove_file(&path)
+		.with_context(|| format!("Failed to remove stored component at {:?}", path))
+}
+
+fn store_directory(
+	index: &DirectoryArchiveIndex,
+	component: &TemplateComponent,
+	storage_dir: &Path,
+) -> anyhow::Result<()> {
+	let path = dir_storage_location(component, storage_dir);
+	if path.exists() {
+		return Ok(());
+	}
+	create_leading_dirs(&path)
+		.with_context(|| format!("Failed to create directories for {:?}", path))?;
+	let file = File::create(&path)
+		.with_context(|| format!("Failed to create directory archive at {:?}", path))?;
+	let mut archive = tar::Builder::new(file);
+	for directory in &index.directories {
+		let mut header = tar::Header::new_gnu();
+		header.set_entry_type(tar::EntryType::Directory);
+		header.set_size(0);
+		header.set_mode(0o755);
+		header.set_mtime(0);
+		header.set_cksum();
+		archive
+			.append_data(&mut header, directory, std::io::empty())
+			.with_context(|| format!("Failed to archive directory {:?}", directory))?;
+	}
+	for (file_path, contents) in &index.files {
+		let mut header = tar::Header::new_gnu();
+		header.set_size(contents.len() as u64);
+		header.set_mode(0o644);
+		header.set_mtime(0);
+		header.set_cksum();
+		archive
+			.append_data(&mut header, file_path, contents.as_slice())
+			.with_context(|| format!("Failed to archive file {:?}", file_path))?;
+	}
+	archive
+		.finish()
+		.with_context(|| format!("Failed to finish directory archive at {:?}", path))?;
+	Ok(())
+}
+
 /// Computes the blake3 hash of a file or directory
 fn hash_file(path: &Path, is_dir: bool) -> anyhow::Result<[u8; 32]> {
 	let mut hasher = blake3::Hasher::new();
@@ -606,6 +852,51 @@ fn hash(path: &Path, hasher: &mut blake3::Hasher, is_dir: bool) -> anyhow::Resul
 		let mut file = File::open(path)?;
 		std::io::copy(&mut file, hasher)?;
 		// TODO: We need to also include metadata like permissions, (timestamps not needed) in a way that is consistent across platforms
+	}
+	Ok(())
+}
+
+fn hash_directory_index(index: &DirectoryArchiveIndex) -> anyhow::Result<[u8; 32]> {
+	let mut hasher = blake3::Hasher::new();
+	hash_directory_index_contents(Path::new(""), index, &mut hasher)?;
+	Ok(hasher.finalize().into())
+}
+
+fn hash_directory_index_contents(
+	parent: &Path,
+	index: &DirectoryArchiveIndex,
+	hasher: &mut blake3::Hasher,
+) -> anyhow::Result<()> {
+	let mut entries = Vec::new();
+	entries.extend(
+		index
+			.directories
+			.iter()
+			.filter(|path| path.parent().unwrap_or_else(|| Path::new("")) == parent)
+			.map(|path| (path, true)),
+	);
+	entries.extend(
+		index
+			.files
+			.keys()
+			.filter(|path| path.parent().unwrap_or_else(|| Path::new("")) == parent)
+			.map(|path| (path, false)),
+	);
+	entries.sort_by(|left, right| left.0.cmp(right.0));
+
+	for (path, is_dir) in entries {
+		let name = path.strip_prefix(parent).unwrap_or(path);
+		hasher.update(name.to_string_lossy().as_bytes());
+		hasher.update(if is_dir { &[1] } else { &[0] });
+		if is_dir {
+			hash_directory_index_contents(path, index, hasher)?;
+		} else {
+			let contents = index
+				.files
+				.get(path)
+				.with_context(|| format!("Missing archived file contents for {:?}", path))?;
+			hasher.update(contents);
+		}
 	}
 	Ok(())
 }
@@ -666,19 +957,21 @@ pub fn inspect_component(
 	component: &TemplateComponent,
 	storage_dir: &Path,
 ) -> anyhow::Result<ComponentInfo> {
-	let directory = dir_storage_location(component, storage_dir);
-	let (is_dir, preview) = if directory.exists() {
-		(true, None)
+	let (is_dir, path) = storage_component_path(component, storage_dir);
+	if !path.exists() {
+		bail!(
+			"Stored file component data was not found for hash {}",
+			component.hash
+		);
+	}
+	let preview = if is_dir {
+		None
 	} else {
-		let file = storage_location(component, storage_dir);
-		let size = file
+		let size = path
 			.metadata()
-			.with_context(|| format!("Failed to inspect stored file component at {:?}", file))?
+			.with_context(|| format!("Failed to inspect stored file component at {:?}", path))?
 			.len() as usize;
-		(
-			false,
-			Some(MemoryNum::from_bytes(size).nicefy().to_string()),
-		)
+		Some(MemoryNum::from_bytes(size).nicefy().to_string())
 	};
 
 	Ok(component_info(
@@ -695,14 +988,14 @@ fn component_info(
 	is_dir: bool,
 	preview: Option<String>,
 ) -> ComponentInfo {
+	let ext = Path::new(&path)
+		.extension()
+		.unwrap_or_default()
+		.to_string_lossy()
+		.to_string();
 	let icon = if is_dir {
 		NitroIcon::Folder
 	} else {
-		let ext = Path::new(&path)
-			.extension()
-			.unwrap_or_default()
-			.to_string_lossy()
-			.to_string();
 		FILE_ICON_ASSOCIATIONS
 			.iter()
 			.find(|(extension, _)| extension == &ext)
@@ -715,11 +1008,20 @@ fn component_info(
 			.map(|name| name.to_string_lossy().to_string())
 	});
 
+	let edit_mode = if is_dir {
+		Some(ComponentEditMode::Explore)
+	} else if EDITABLE_FILES.contains(&ext.as_str()) {
+		Some(ComponentEditMode::Text)
+	} else {
+		None
+	};
+
 	ComponentInfo {
 		path,
 		name,
 		icon: Some(icon),
 		preview,
+		edit_mode,
 	}
 }
 
