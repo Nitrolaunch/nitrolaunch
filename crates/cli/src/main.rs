@@ -1,5 +1,7 @@
 /// CLI commands
 mod commands;
+/// Config control rendering
+mod control;
 /// HTTP caching for images
 mod image_cache;
 /// NitroOutput implementation

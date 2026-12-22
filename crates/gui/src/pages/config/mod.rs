@@ -27,7 +27,7 @@ use nitrolaunch::{
 	core::util::versions::MinecraftVersion,
 	plugin_crate::control::{ControlSection, ControlledConfig},
 	shared::{
-		Side,
+		NitroIcon, Side,
 		loaders::Loader,
 		util::{DeserListOrSingle, to_string_json},
 		versions::{
@@ -155,7 +155,7 @@ impl Component for ConfigModal {
 				ControlSection {
 					id: "plugins".into(),
 					name: "Plugins".into(),
-					icon: "jigsaw".into(),
+					icon: NitroIcon::Jigsaw,
 					..Default::default()
 				},
 			))
@@ -213,7 +213,7 @@ impl Component for ConfigModal {
 								SelectOption::new(
 									Tab::Custom(section.id.clone()),
 									&section.name,
-									Some(&section.icon),
+									Some(&section.icon.to_string()),
 								)
 							}),
 					),

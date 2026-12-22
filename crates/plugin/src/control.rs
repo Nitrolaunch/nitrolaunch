@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use nitro_shared::Side;
+use nitro_shared::{NitroIcon, Side};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -24,7 +24,7 @@ pub struct Control {
 	pub color: Option<String>,
 	/// Icon for the control. May not be used.
 	#[serde(default)]
-	pub icon: Option<String>,
+	pub icon: Option<NitroIcon>,
 	/// Name of the section this control is in
 	#[serde(default)]
 	pub section: Option<String>,
@@ -222,7 +222,7 @@ pub struct ControlSection {
 	/// Display name of the section
 	pub name: String,
 	/// Icon for the section
-	pub icon: String,
+	pub icon: NitroIcon,
 	/// Controls in the section
 	pub controls: Arc<[Control]>,
 }
@@ -232,7 +232,7 @@ impl Default for ControlSection {
 		Self {
 			id: String::new(),
 			name: String::new(),
-			icon: "box".into(),
+			icon: NitroIcon::Box,
 			controls: Arc::default(),
 		}
 	}
@@ -250,7 +250,7 @@ impl ControlSection {
 			if let ControlSchema::Section = &control.schema {
 				let section_id = control.id.clone();
 				let section_name = control.name.clone();
-				let section_icon = control.icon.clone().unwrap_or_else(|| "box".into());
+				let section_icon = control.icon.clone().unwrap_or(default_section.icon);
 				let section = sections.entry(section_id.clone()).or_default();
 				section.id = section_id;
 				section.name = section_name;
