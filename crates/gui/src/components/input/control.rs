@@ -2,7 +2,7 @@ use std::{rc::Rc, sync::Arc};
 
 use nitrolaunch::{
 	plugin_crate::control::{Control, ControlSchema, ControlledConfig},
-	shared::Side,
+	shared::{NitroIcon, Side},
 };
 use serde_json::Value;
 
@@ -168,9 +168,9 @@ impl Component for ControlInput {
 				.into_element(),
 		};
 
-		let icon = self.control.icon.as_deref().unwrap_or("properties");
+		let icon = self.control.icon.unwrap_or(NitroIcon::Properties);
 
-		field(&self.control.name, icon, &theme, control)
+		field(&self.control.name, &icon.to_string(), &theme, control)
 			.maybe(self.control.description.is_some(), |this| {
 				this.tip(&front_state, self.control.description.as_deref().unwrap())
 			})

@@ -38,6 +38,8 @@ use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::util::to_string_json;
+
 /// The Later<T> enum
 pub mod later {
 	/// An enum very similar to `Option<T>` that lets us access it with an easier assertion.
@@ -311,6 +313,12 @@ pub enum NitroIcon {
 	User,
 	Warning,
 	Window,
+}
+
+impl Display for NitroIcon {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		write!(f, "{}", to_string_json(&self))
+	}
 }
 
 /// Minecraft game side, client or server

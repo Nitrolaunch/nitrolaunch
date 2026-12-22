@@ -20,7 +20,7 @@ use nitro_plugin::{
 	nitro_wasm_plugin,
 };
 use nitro_shared::{
-	Side,
+	NitroIcon, Side,
 	id::InstanceID,
 	minecraft::AddonKind,
 	output::{MessageContents, NitroOutput},
@@ -182,7 +182,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 					Control {
 						id: "code".into(),
 						name: "Template Code".into(),
-						icon: Some("font".into()),
+						icon: Some(NitroIcon::Font),
 						description: Some("Paste the template code here".into()),
 						schema: ControlSchema::String { lowercase: true },
 						..Default::default()
@@ -190,7 +190,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 					Control {
 						id: "id".into(),
 						name: "Template ID".into(),
-						icon: Some("hashtag".into()),
+						icon: Some(NitroIcon::Hashtag),
 						description: Some("Enter the unique ID for the new template".into()),
 						schema: ControlSchema::String { lowercase: true },
 						..Default::default()
@@ -229,7 +229,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 				controls: vec![Control {
 					id: "code".into(),
 					name: "Template code".into(),
-					icon: Some("font".into()),
+					icon: Some(NitroIcon::Font),
 					description: Some(
 						"Template has already been exported. Share this code with your friends!"
 							.into(),
