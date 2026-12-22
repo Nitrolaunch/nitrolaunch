@@ -545,7 +545,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 	frame.render_widget(components_block, components_area);
 	if state.loading_path.is_some() {
 		frame.render_widget(
-			Paragraph::new("Loading components…").centered(),
+			Paragraph::new("Loading components...").centered(),
 			components_inner,
 		);
 	} else if state.components.is_empty() {
@@ -588,7 +588,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 		WorkerState::Success => "Ready".to_string(),
 		WorkerState::Error(error) => error.clone(),
 	};
-	let status_layout = Layout::horizontal([Constraint::Fill(3), Constraint::Fill(1)]);
+	let status_layout = Layout::horizontal([Constraint::Fill(4), Constraint::Fill(1)]);
 	let [hint_area, worker_area] = status_area.layout(&status_layout);
 	frame.render_widget(Paragraph::new(hint), hint_area);
 	frame.render_widget(
