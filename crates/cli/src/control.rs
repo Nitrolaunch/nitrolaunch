@@ -80,6 +80,77 @@ pub fn render_control(
 	}
 }
 
+/// Renders a navigable, single-row-per-control list using each control's default value.
+pub fn render_control_list(
+	controls: &[Control],
+	state: &mut ListState,
+	frame: &mut Frame<'_>,
+	area: Rect,
+) {
+	let visible_rows = area.height as usize;
+	if visible_rows > 0 {
+		let selected = state.selected().filter(|index| *index < controls.len());
+		let max_offset = controls.len().saturating_sub(visible_rows);
+		let offset = state.offset_mut();
+		*offset = (*offset).min(max_offset);
+		if let Some(selected) = selected {
+			if selected < *offset {
+				*offset = selected;
+			} else if selected - *offset >= visible_rows {
+				*offset = selected.saturating_add(1).saturating_sub(visible_rows);
+			}
+		}
+	}
+
+	let mut config = ControlledConfig::default();
+	for control in controls {
+		if let Some(default) = &control.default {
+			config.set(&control.id, default.clone());
+		}
+	}
+
+	let offset = state.offset();
+	for (row, control) in controls.iter().enumerate().skip(offset).take(visible_rows) {
+		let row_area = Rect::new(
+			area.x,
+			area.y.saturating_add((row - offset) as u16),
+			area.width,
+			1,
+		);
+		let selected = state.selected() == Some(row);
+		let highlight_style = Style::default().fg(Green).bold();
+		if selected {
+			frame.render_widget(
+				Paragraph::new(Line::default()).style(highlight_style),
+				row_area,
+			);
+		}
+
+		let marker_width = area.width.min(2);
+		let marker_area = Rect::new(row_area.x, row_area.y, marker_width, 1);
+		let marker = if selected { "> " } else { "  " };
+		frame.render_widget(
+			Span::styled(
+				marker,
+				if selected {
+					highlight_style
+				} else {
+					Style::default()
+				},
+			),
+			marker_area,
+		);
+
+		let control_area = Rect::new(
+			row_area.x.saturating_add(marker_width),
+			row_area.y,
+			area.width.saturating_sub(marker_width),
+			1,
+		);
+		render_control(control, &config, None, frame, control_area);
+	}
+}
+
 /// Result of handling an input event in a control editor.
 #[derive(Debug, PartialEq)]
 pub enum ControlEditorEvent {
@@ -483,5 +554,34 @@ fn parse_editor_value(control: &Control, text: &str) -> Result<Value, String> {
 			}
 		}
 		_ => Err(format!("Control '{}' cannot be edited", control.name)),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn control_list_scrolls_to_keep_selection_visible() {
+		let controls = (0..3)
+			.map(|index| Control {
+				id: index.to_string(),
+				name: format!("Control {index}"),
+				..Control::default()
+			})
+			.collect::<Vec<_>>();
+		let mut state = ListState::default();
+		state.select(Some(2));
+		let mut terminal =
+			ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 2)).unwrap();
+
+		terminal
+			.draw(|frame| {
+				let area = frame.area();
+				render_control_list(&controls, &mut state, frame, area);
+			})
+			.unwrap();
+
+		assert_eq!(state.offset(), 1);
 	}
 }
