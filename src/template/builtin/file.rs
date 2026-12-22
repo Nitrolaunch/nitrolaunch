@@ -1,4 +1,5 @@
 use std::{
+	collections::BTreeSet,
 	fs::File,
 	io::BufReader,
 	path::{Path, PathBuf},
@@ -605,11 +606,7 @@ pub async fn get_component_contents(
 			if is_dir {
 				let index = index_directory_archive(&path, true)?;
 				let selected_path = path.join(&subpath);
-				let selected = if subpath.as_os_str().is_empty() {
-					Path::new("")
-				} else {
-					subpath.as_path()
-				};
+				let selected = subpath.as_path();
 				if subpath.as_os_str().is_empty() || index.directories.contains(selected) {
 					Ok(ComponentContents::Explore(archive_children(
 						&index, selected,
@@ -634,9 +631,6 @@ pub async fn get_component_contents(
 					Ok(ComponentContents::Text(contents))
 				}
 			} else {
-				if !subpath.as_os_str().is_empty() {
-					bail!("Subpaths cannot be used with stored file components");
-				}
 				let contents = std::fs::read_to_string(&path)
 					.with_context(|| format!("Failed to read text component at {:?}", path))?;
 				Ok(ComponentContents::Text(contents))
@@ -725,27 +719,32 @@ fn storage_component_path(component: &TemplateComponent, storage_dir: &Path) -> 
 }
 
 fn archive_children(index: &DirectoryArchiveIndex, parent: &Path) -> Vec<ComponentInfo> {
-	let mut children = std::collections::BTreeMap::<PathBuf, bool>::new();
+	let mut children = BTreeSet::new();
 	for directory in &index.directories {
 		if directory.parent().unwrap_or_else(|| Path::new("")) == parent {
-			children.insert(directory.clone(), true);
+			children.insert((false, directory.clone()));
 		}
 	}
 	for file in index.files.keys() {
 		if file.parent().unwrap_or_else(|| Path::new("")) == parent {
-			children.insert(file.clone(), false);
+			children.insert((true, file.clone()));
 		}
 	}
 
 	children
 		.into_iter()
-		.map(|(path, is_dir)| {
+		.map(|(is_file, path)| {
 			let name = path
 				.file_name()
 				.unwrap_or_default()
 				.to_string_lossy()
 				.to_string();
-			component_info(path.to_string_lossy().to_string(), Some(name), is_dir, None)
+			component_info(
+				path.to_string_lossy().to_string(),
+				Some(name),
+				!is_file,
+				None,
+			)
 		})
 		.collect()
 }
