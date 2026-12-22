@@ -1,3 +1,4 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use nitrolaunch::{
 	plugin_crate::control::{Control, ControlSchema, ControlledConfig},
 	shared::{NitroIcon, SubstringExt},
@@ -10,7 +11,10 @@ use ratatui::{
 		Style,
 	},
 	text::{Line, Span},
+	widgets::{Block, Clear, List, ListItem, ListState, Paragraph},
 };
+use ratatui_textarea::TextArea;
+use serde_json::Value;
 
 use crate::output::icon;
 
@@ -73,5 +77,411 @@ pub fn render_control(
 		frame.render_widget(value, value_area);
 	} else {
 		frame.render_widget(value, value_area);
+	}
+}
+
+/// Result of handling an input event in a control editor.
+#[derive(Debug, PartialEq)]
+pub enum ControlEditorEvent {
+	Pending,
+	Save(Value),
+	Cancel,
+}
+
+/// State and popup UI for editing one control.
+pub struct ControlEditor {
+	control: Control,
+	value: Value,
+	state: EditorState,
+	error: Option<String>,
+}
+
+enum EditorState {
+	Boolean,
+	Text(TextArea<'static>),
+	Choice {
+		selected: usize,
+		checked: Vec<bool>,
+		multiple: bool,
+	},
+}
+
+impl ControlEditor {
+	/// Creates an editor using the current value, or the control default when unset.
+	pub fn new(control: Control, value: Option<Value>) -> anyhow::Result<Self> {
+		let value = value
+			.or_else(|| control.default.clone())
+			.unwrap_or(Value::Null);
+		let state = match &control.schema {
+			ControlSchema::Boolean => EditorState::Boolean,
+			ControlSchema::Choice {
+				variants, multiple, ..
+			} => {
+				let checked = variants
+					.iter()
+					.map(|variant| {
+						if *multiple {
+							value.as_array().is_some_and(|values| {
+								values
+									.iter()
+									.any(|value| choice_value_matches(value, variant, true))
+							})
+						} else {
+							choice_value_matches(&value, variant, false)
+						}
+					})
+					.collect::<Vec<_>>();
+				let selected = checked.iter().position(|selected| *selected).unwrap_or(0);
+				EditorState::Choice {
+					selected,
+					checked,
+					multiple: *multiple,
+				}
+			}
+			ControlSchema::String { .. }
+			| ControlSchema::Path { .. }
+			| ControlSchema::Number { .. }
+			| ControlSchema::StringList
+			| ControlSchema::Json
+			| ControlSchema::List { .. }
+			| ControlSchema::Keybind => {
+				let text = editor_text(&control.schema, &value);
+				EditorState::Text(TextArea::new(text.lines().map(str::to_owned).collect()))
+			}
+			ControlSchema::CopyButton { .. } | ControlSchema::Section => {
+				anyhow::bail!("Control '{}' cannot be edited", control.name);
+			}
+		};
+
+		Ok(Self {
+			control,
+			value,
+			state,
+			error: None,
+		})
+	}
+
+	/// Renders the editor in a centered popup within the supplied window area.
+	pub fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+		let popup_area = self.popup_area(area);
+		frame.render_widget(Clear, popup_area);
+
+		let block = Block::bordered().title(self.control.name.as_str());
+		let content_area = block.inner(popup_area);
+		frame.render_widget(block, popup_area);
+
+		let [editor_area, status_area] = content_area.layout(&Layout::vertical([
+			Constraint::Min(1),
+			Constraint::Length(1),
+		]));
+		match &self.state {
+			EditorState::Boolean => {
+				let enabled = self.value.as_bool().unwrap_or(false);
+				let state = if enabled {
+					"[x] Enabled"
+				} else {
+					"[ ] Disabled"
+				};
+				frame.render_widget(Paragraph::new(state).centered(), editor_area);
+			}
+			EditorState::Text(text) => frame.render_widget(text, editor_area),
+			EditorState::Choice {
+				selected, checked, ..
+			} => {
+				if let ControlSchema::Choice { variants, .. } = &self.control.schema {
+					let items = variants.iter().enumerate().map(|(index, variant)| {
+						let marker = if checked.get(index).copied().unwrap_or(false) {
+							"[x]"
+						} else {
+							"[ ]"
+						};
+						ListItem::new(format!("{marker} {}", variant.name))
+					});
+					let list = List::new(items)
+						.highlight_symbol("> ")
+						.highlight_style(Style::default().bold().fg(Green));
+					let mut list_state = ListState::default();
+					if !variants.is_empty() {
+						list_state.select(Some(*selected));
+					}
+					frame.render_stateful_widget(list, editor_area, &mut list_state);
+				}
+			}
+		}
+
+		let hint = match self.error.as_deref() {
+			Some(error) => Span::styled(error, Style::default().fg(Red)),
+			None => match self.state {
+				EditorState::Boolean | EditorState::Choice { .. } => {
+					Span::from("space: toggle  enter: apply  esc: cancel")
+				}
+				EditorState::Text(_) => Span::from("ctrl+enter: apply  esc: cancel"),
+			},
+		};
+		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);
+	}
+
+	/// Handles one key event. Text editors use Ctrl+Enter to apply, preserving Enter for newlines.
+	pub fn handle_key(&mut self, input: KeyEvent) -> ControlEditorEvent {
+		if input.code == KeyCode::Esc {
+			return ControlEditorEvent::Cancel;
+		}
+		self.error = None;
+
+		match &mut self.state {
+			EditorState::Boolean => match input.code {
+				KeyCode::Char(' ') => {
+					self.value = Value::Bool(!self.value.as_bool().unwrap_or(false));
+					ControlEditorEvent::Pending
+				}
+				KeyCode::Enter => ControlEditorEvent::Save(self.value.clone()),
+				_ => ControlEditorEvent::Pending,
+			},
+			EditorState::Text(text) => {
+				if input.code == KeyCode::Enter && input.modifiers.contains(KeyModifiers::CONTROL) {
+					let raw = text.lines().join("\n");
+					match parse_editor_value(&self.control, &raw) {
+						Ok(value) => ControlEditorEvent::Save(value),
+						Err(error) => {
+							self.error = Some(error);
+							ControlEditorEvent::Pending
+						}
+					}
+				} else {
+					text.input(input);
+					ControlEditorEvent::Pending
+				}
+			}
+			EditorState::Choice {
+				selected,
+				checked,
+				multiple,
+			} => {
+				let variant_count = checked.len();
+				match input.code {
+					KeyCode::Up | KeyCode::Char('k') if variant_count > 0 => {
+						*selected = selected.saturating_sub(1);
+					}
+					KeyCode::Down | KeyCode::Char('j') if variant_count > 0 => {
+						*selected = (*selected + 1).min(variant_count - 1);
+					}
+					KeyCode::Char(' ') if *multiple && variant_count > 0 => {
+						checked[*selected] = !checked[*selected];
+					}
+					KeyCode::Enter => {
+						if !*multiple && variant_count > 0 {
+							checked.fill(false);
+							checked[*selected] = true;
+						}
+						return ControlEditorEvent::Save(choice_value(&self.control, checked));
+					}
+					_ => {}
+				}
+				ControlEditorEvent::Pending
+			}
+		}
+	}
+
+	fn popup_area(&self, area: Rect) -> Rect {
+		let name_width = self.control.name.chars().count().saturating_add(4);
+		let (content_width, height) = match &self.state {
+			EditorState::Boolean => (36, 7),
+			EditorState::Text(_) => (58, 9),
+			EditorState::Choice { .. } => {
+				let (variant_width, variant_count) = match &self.control.schema {
+					ControlSchema::Choice { variants, .. } => (
+						variants
+							.iter()
+							.map(|variant| variant.name.chars().count().saturating_add(7))
+							.max()
+							.unwrap_or(20),
+						variants.len(),
+					),
+					_ => (20, 0),
+				};
+				(
+					variant_width,
+					variant_count.min(12).saturating_add(4).max(6),
+				)
+			}
+		};
+		let width = content_width
+			.max(name_width)
+			.clamp(30, 72)
+			.min(area.width as usize) as u16;
+		let height = (height as u16).min(area.height);
+		Rect::new(
+			area.x + area.width.saturating_sub(width) / 2,
+			area.y + area.height.saturating_sub(height) / 2,
+			width,
+			height,
+		)
+	}
+}
+
+fn choice_value(control: &Control, checked: &[bool]) -> Value {
+	let ControlSchema::Choice {
+		variants, multiple, ..
+	} = &control.schema
+	else {
+		return Value::Null;
+	};
+
+	if *multiple {
+		Value::Array(
+			variants
+				.iter()
+				.zip(checked)
+				.filter(|(_, selected)| **selected)
+				.map(|(variant, _)| {
+					Value::String(variant.id.clone().unwrap_or_else(|| "null".to_string()))
+				})
+				.collect(),
+		)
+	} else {
+		variants
+			.get(
+				checked
+					.iter()
+					.position(|selected| *selected)
+					.unwrap_or(usize::MAX),
+			)
+			.and_then(|variant| variant.id.as_ref())
+			.map(|id| Value::String(id.clone()))
+			.unwrap_or(Value::Null)
+	}
+}
+
+fn choice_value_matches(
+	value: &Value,
+	variant: &nitrolaunch::plugin_crate::control::Variant,
+	multiple: bool,
+) -> bool {
+	match (&variant.id, value) {
+		(Some(id), Value::String(value)) => id == value,
+		(None, Value::Null) => true,
+		(None, Value::String(value)) if multiple => value == "null",
+		_ => false,
+	}
+}
+
+fn editor_text(schema: &ControlSchema, value: &Value) -> String {
+	match schema {
+		ControlSchema::String { .. } | ControlSchema::Path { .. } => {
+			value.as_str().map(str::to_owned).unwrap_or_else(|| {
+				if value.is_null() {
+					String::new()
+				} else {
+					value.to_string()
+				}
+			})
+		}
+		ControlSchema::Number { .. } => {
+			if value.is_null() {
+				String::new()
+			} else {
+				value.to_string()
+			}
+		}
+		ControlSchema::StringList => value
+			.as_array()
+			.map(|values| {
+				values
+					.iter()
+					.map(|value| {
+						value
+							.as_str()
+							.map(str::to_owned)
+							.unwrap_or_else(|| value.to_string())
+					})
+					.collect::<Vec<_>>()
+					.join("\n")
+			})
+			.unwrap_or_default(),
+		ControlSchema::Json => {
+			serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+		}
+		ControlSchema::List { is_map, .. } => {
+			let empty = if *is_map {
+				Value::Object(Default::default())
+			} else {
+				Value::Array(Vec::new())
+			};
+			serde_json::to_string_pretty(if value.is_null() { &empty } else { value })
+				.unwrap_or_else(|_| value.to_string())
+		}
+		ControlSchema::Keybind => {
+			serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+		}
+		_ => String::new(),
+	}
+}
+
+fn parse_editor_value(control: &Control, text: &str) -> Result<Value, String> {
+	match &control.schema {
+		ControlSchema::String { lowercase } => {
+			let value = if *lowercase {
+				text.to_lowercase()
+			} else {
+				text.to_owned()
+			};
+			Ok(Value::String(value))
+		}
+		ControlSchema::Path { .. } => Ok(Value::String(text.to_owned())),
+		ControlSchema::Number { min, max, step, .. } => {
+			let value = if *step == 1.0 {
+				let value = text
+					.parse::<i64>()
+					.map_err(|_| "Enter a whole number".to_string())?;
+				value as f64
+			} else {
+				text.parse::<f64>()
+					.map_err(|_| "Enter a valid number".to_string())?
+			};
+			if min.is_some_and(|min| value < min as f64) {
+				return Err(format!("Value must be at least {}", min.unwrap()));
+			}
+			if max.is_some_and(|max| value > max as f64) {
+				return Err(format!("Value must be at most {}", max.unwrap()));
+			}
+			if *step == 1.0 {
+				text.parse::<i64>()
+					.map(|value| Value::Number(value.into()))
+					.map_err(|_| "Enter a whole number".to_string())
+			} else {
+				serde_json::Number::from_f64(value)
+					.map(Value::Number)
+					.ok_or_else(|| "Enter a finite number".to_string())
+			}
+		}
+		ControlSchema::StringList => Ok(Value::Array(
+			text.lines()
+				.map(|line| Value::String(line.to_owned()))
+				.collect(),
+		)),
+		ControlSchema::Json | ControlSchema::Keybind => {
+			serde_json::from_str(text).map_err(|error| format!("Invalid JSON: {error}"))
+		}
+		ControlSchema::List { is_map, .. } => {
+			let value: Value =
+				serde_json::from_str(text).map_err(|error| format!("Invalid JSON: {error}"))?;
+			let valid = if *is_map {
+				value
+					.as_object()
+					.is_some_and(|values| values.values().all(Value::is_object))
+			} else {
+				value
+					.as_array()
+					.is_some_and(|values| values.iter().all(Value::is_object))
+			};
+			if valid {
+				Ok(value)
+			} else if *is_map {
+				Err("Expected an object whose values are objects".to_string())
+			} else {
+				Err("Expected an array of objects".to_string())
+			}
+		}
+		_ => Err(format!("Control '{}' cannot be edited", control.name)),
 	}
 }
