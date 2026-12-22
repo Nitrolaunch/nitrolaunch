@@ -11,8 +11,9 @@ use nitro_instance::template::{
 	ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
 };
 use nitro_plugin::hook::hooks::{
-	AddComponentFormats, ApplyComponents, ApplyComponentsArg, DiscoverComponents,
-	DiscoverComponentsArg, InspectComponents, InspectComponentsArg,
+	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents,
+	DiscoverComponents, DiscoverComponentsArg, EditComponent, EditComponentArg,
+	GetComponentContents, GetComponentContentsArg, InspectComponents, InspectComponentsArg,
 };
 use nitro_shared::{
 	id::TemplateID,
@@ -290,6 +291,79 @@ pub async fn inspect_components(
 	}
 
 	Ok(out)
+}
+
+/// Gets a component's contents from an instance or template storage
+pub async fn get_component_contents(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: nitro_instance::template::ComponentLocation,
+	src_dir: &Path,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<ComponentContents> {
+	if let Some(plugin) = &component.plugin {
+		let arg = GetComponentContentsArg {
+			component: component.clone(),
+			subpath: subpath.map(str::to_owned),
+			location,
+			src_dir: src_dir.to_string_lossy().to_string(),
+		};
+
+		let result = plugins
+			.call_hook_on_plugin(GetComponentContents, plugin, &arg, paths, o)
+			.await?
+			.with_context(|| format!("Plugin {plugin} does not provide component contents"))?;
+		result.result(o).await
+	} else {
+		builtin::get_component_contents(component, subpath, location, src_dir).await
+	}
+}
+
+/// Edits a component in an instance or template storage
+pub async fn edit_component(
+	component: &TemplateComponent,
+	subpath: Option<&str>,
+	location: nitro_instance::template::ComponentLocation,
+	src_dir: &Path,
+	new_contents: ComponentContents,
+	is_still_used: bool,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<Option<TemplateComponent>> {
+	let updated_component = if let Some(plugin) = &component.plugin {
+		let arg = EditComponentArg {
+			component: component.clone(),
+			subpath: subpath.map(str::to_owned),
+			location,
+			src_dir: src_dir.to_string_lossy().to_string(),
+			new_contents,
+			is_still_used,
+		};
+
+		let result = plugins
+			.call_hook_on_plugin(EditComponent, plugin, &arg, paths, o)
+			.await?
+			.with_context(|| format!("Plugin {plugin} does not support component editing"))?;
+		result.result(o).await?
+	} else {
+		builtin::edit_component(
+			component,
+			subpath,
+			location,
+			src_dir,
+			&new_contents,
+			is_still_used,
+		)
+		.await?
+	};
+
+	Ok(match location {
+		nitro_instance::template::ComponentLocation::Storage => updated_component,
+		nitro_instance::template::ComponentLocation::Instance => None,
+	})
 }
 
 /// Loads plugin and builtin component formats

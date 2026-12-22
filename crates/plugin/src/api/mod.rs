@@ -219,3 +219,9 @@ hook_interface!(
 );
 hook_interface!(apply_components, "apply_components", ApplyComponents);
 hook_interface!(remove_components, "remove_components", RemoveComponents);
+hook_interface!(
+	get_component_contents,
+	"get_component_contents",
+	GetComponentContents
+);
+hook_interface!(edit_component, "edit_component", EditComponent);

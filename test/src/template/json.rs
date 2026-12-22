@@ -5,11 +5,14 @@ use nitrolaunch::{
 	instance_crate::template::{
 		ComponentApplyMode, ComponentLocation, ComponentMergeMode, TemplateComponent,
 	},
-	template::builtin::{apply_builtin_component, remove_builtin_component},
+	plugin_crate::{control::ControlSchema, hook::hooks::ComponentContents},
+	template::builtin::{
+		apply_builtin_component, edit_component, get_component_contents, remove_builtin_component,
+	},
 };
 use serde_json::{Value, json};
 
-use crate::{TestRuntime, assert, assert_file_not_exists};
+use crate::{TestRuntime, assert, assert_eq, assert_file_not_exists};
 
 fn template_data() -> Value {
 	json!({
@@ -476,4 +479,110 @@ pub async fn json_merge_under_removes_missing_nested_selection(
 	)
 	.await?;
 	assert_json(&target.join("options.json"), json!({}))
+}
+
+pub async fn edit_instance_json_component(rt: &TestRuntime) -> anyhow::Result<()> {
+	let instance = rt.paths.data.join("instance");
+	std::fs::create_dir_all(&instance)?;
+	std::fs::write(
+		instance.join("options.json"),
+		serde_json::to_vec_pretty(&json!({"settings": {"name": "before"}}))?,
+	)?;
+	let component = json_component("options.json:settings/name", ComponentMergeMode::Replace);
+	let before =
+		get_component_contents(&component, None, ComponentLocation::Instance, &instance).await?;
+	match before {
+		ComponentContents::Control { value, .. } => {
+			assert_eq(value, json!("before"), "instance JSON value before editing")?;
+		}
+		_ => anyhow::bail!("Expected an instance JSON scalar to use a control"),
+	}
+
+	let result = edit_component(
+		&component,
+		None,
+		ComponentLocation::Instance,
+		&instance,
+		&ComponentContents::Control {
+			schema: ControlSchema::String { lowercase: false },
+			value: json!("after"),
+		},
+		false,
+	)
+	.await?;
+	assert(
+		result.is_none(),
+		"instance edits do not return a stored component",
+	)?;
+	assert_json(
+		&instance.join("options.json"),
+		json!({"settings": {"name": "after"}}),
+	)
+}
+
+pub async fn edit_stored_json_component(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(
+		source.join("options.json"),
+		serde_json::to_vec_pretty(&json!({"settings": {"name": "before"}}))?,
+	)?;
+	let component = json_component("options.json:settings", ComponentMergeMode::Replace);
+	let original = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+		.await?
+		.unwrap();
+	match get_component_contents(&original, None, ComponentLocation::Storage, &storage).await? {
+		ComponentContents::Explore(children) => {
+			assert_eq(children.len(), 1, "stored JSON object is explorable")?;
+			assert_eq(children[0].path.as_str(), "name", "stored child path")?;
+		}
+		_ => anyhow::bail!("Expected the stored JSON object to be explorable"),
+	}
+	match get_component_contents(
+		&original,
+		Some("name"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Control { value, .. } => {
+			assert_eq(value, json!("before"), "stored JSON value before editing")?;
+		}
+		_ => anyhow::bail!("Expected a stored JSON scalar to use a control"),
+	}
+
+	let edited = edit_component(
+		&original,
+		Some("name"),
+		ComponentLocation::Storage,
+		&storage,
+		&ComponentContents::Control {
+			schema: ControlSchema::String { lowercase: false },
+			value: json!("after"),
+		},
+		false,
+	)
+	.await?
+	.unwrap();
+	assert(
+		edited.hash != original.hash,
+		"stored edits return the component with its new hash",
+	)?;
+	match get_component_contents(&edited, None, ComponentLocation::Storage, &storage).await? {
+		ComponentContents::Explore(children) => {
+			assert_eq(children.len(), 1, "edited JSON object remains explorable")?;
+		}
+		_ => anyhow::bail!("Expected the edited JSON object to remain explorable"),
+	}
+	match get_component_contents(&edited, Some("name"), ComponentLocation::Storage, &storage)
+		.await?
+	{
+		ComponentContents::Control { value, .. } => {
+			assert_eq(value, json!("after"), "stored JSON value after editing")
+		}
+		_ => anyhow::bail!("Expected the edited stored JSON scalar to use a control"),
+	}
 }

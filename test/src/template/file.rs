@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use nitrolaunch::{
 	instance_crate::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode},
-	template::builtin::{apply_builtin_component, remove_builtin_component},
+	plugin_crate::hook::hooks::ComponentContents,
+	template::builtin::{
+		apply_builtin_component, edit_component, get_component_contents, remove_builtin_component,
+	},
 };
 
 use crate::{TestRuntime, assert, assert_eq, assert_file, assert_file_not_exists};
@@ -616,4 +619,124 @@ pub async fn directory_skip_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	)
 	.await?;
 	assert_directory_contents(&target_dir, &HashMap::new())
+}
+
+pub async fn edit_instance_file_component(rt: &TestRuntime) -> anyhow::Result<()> {
+	let instance = rt.paths.data.join("instance");
+	std::fs::create_dir_all(&instance)?;
+	std::fs::write(instance.join("options.txt"), "before")?;
+
+	let result = edit_component(
+		&make_component("options.txt", ComponentMergeMode::Replace, ""),
+		None,
+		ComponentLocation::Instance,
+		&instance,
+		&ComponentContents::Text("after".into()),
+		false,
+	)
+	.await?;
+
+	assert(
+		result.is_none(),
+		"instance edits do not return a stored component",
+	)?;
+	assert_file(&instance.join("options.txt"), "after")
+}
+
+pub async fn edit_stored_file_component(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	let leaf = source.join("settings/nested/config.txt");
+	std::fs::create_dir_all(leaf.parent().unwrap())?;
+	std::fs::write(&leaf, "before")?;
+
+	let component = make_component("settings", ComponentMergeMode::Replace, "");
+	let original = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+		.await?
+		.unwrap();
+	match get_component_contents(&original, None, ComponentLocation::Storage, &storage).await? {
+		ComponentContents::Explore(children) => {
+			assert_eq(children.len(), 1, "stored directory has one child")?;
+			assert_eq(
+				children[0].path.as_str(),
+				"nested",
+				"child path is relative",
+			)?;
+		}
+		_ => anyhow::bail!("Expected the stored directory to be explorable"),
+	}
+	match get_component_contents(
+		&original,
+		Some("nested"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Explore(children) => {
+			assert_eq(
+				children[0].path.as_str(),
+				"nested/config.txt",
+				"nested path",
+			)?;
+		}
+		_ => anyhow::bail!("Expected the nested stored directory to be explorable"),
+	}
+
+	let edited = edit_component(
+		&original,
+		Some("nested/config.txt"),
+		ComponentLocation::Storage,
+		&storage,
+		&ComponentContents::Text("after".into()),
+		true,
+	)
+	.await?
+	.unwrap();
+	assert(
+		edited.hash != original.hash,
+		"stored edits return the component with its new hash",
+	)?;
+	match get_component_contents(
+		&edited,
+		Some("nested/config.txt"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Text(contents) => assert_eq(contents.as_str(), "after", "edited text"),
+		_ => anyhow::bail!("Expected edited file contents to be text"),
+	}?;
+	match get_component_contents(
+		&original,
+		Some("nested/config.txt"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Text(contents) => {
+			assert_eq(contents.as_str(), "before", "shared original text")
+		}
+		_ => anyhow::bail!("Expected original file contents to remain text"),
+	}?;
+
+	let expected_source = rt.paths.data.join("expected-source");
+	let expected_leaf = expected_source.join("settings/nested/config.txt");
+	std::fs::create_dir_all(expected_leaf.parent().unwrap())?;
+	std::fs::write(&expected_leaf, "after")?;
+	let expected = apply_builtin_component(
+		&component,
+		&expected_source,
+		&storage,
+		ComponentApplyMode::Save,
+	)
+	.await?
+	.unwrap();
+	assert_eq(
+		edited.hash,
+		expected.hash,
+		"directory hash matches normal storage",
+	)
 }
