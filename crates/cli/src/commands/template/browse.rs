@@ -5,10 +5,12 @@ use crossterm::event::KeyCode;
 use nitrolaunch::{
 	config_crate::instance::InstanceConfig,
 	instance_crate::template::{
-		ComponentFormat, ComponentInfo, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+		ComponentEditMode, ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode,
+		DiscoveredComponent, TemplateComponent,
 	},
 	io::paths::Paths,
 	plugin::PluginManager,
+	plugin_crate::hook::hooks::ComponentContents,
 	shared::output::NoOp,
 	template::load_formats,
 };
@@ -135,6 +137,7 @@ enum BrowseMode {
 enum ComponentSet {
 	Discovered(Arc<[DiscoveredComponent]>),
 	Template(Arc<[(TemplateComponent, ComponentInfo)]>),
+	Explored(Arc<[ComponentInfo]>),
 }
 
 impl ComponentSet {
@@ -142,6 +145,7 @@ impl ComponentSet {
 		match self {
 			ComponentSet::Discovered(components) => components.is_empty(),
 			ComponentSet::Template(components) => components.is_empty(),
+			ComponentSet::Explored(components) => components.is_empty(),
 		}
 	}
 }
@@ -217,7 +221,16 @@ impl State {
 
 	fn current_key(&self) -> Option<ComponentPath> {
 		self.selected_format()
-			.map(|format| ComponentPath::for_format(format, self.path.clone()))
+			.map(|format| ComponentPath::for_format(format, self.cache_path()))
+	}
+
+	fn cache_path(&self) -> String {
+		match &self.mode {
+			BrowseMode::Template { .. } if !self.component_selection_stack.is_empty() => {
+				format!("{}:{}", self.component_selection_stack[0], self.path)
+			}
+			_ => self.path.clone(),
+		}
 	}
 
 	fn fetch_components(&mut self) {
@@ -225,7 +238,7 @@ impl State {
 			self.components = ComponentSet::Discovered(Arc::default());
 			return;
 		};
-		let key = ComponentPath::for_format(&format, self.path.clone());
+		let key = ComponentPath::for_format(&format, self.cache_path());
 		if let Some(components) = self.cache.get(&key) {
 			self.components = components.clone();
 			self.loading_path = None;
@@ -236,6 +249,31 @@ impl State {
 		self.loading_path = Some(key.clone());
 		let task = match &self.mode {
 			BrowseMode::Instance { .. } => Task::Discover { format, key },
+			BrowseMode::Template { components, .. }
+				if !self.component_selection_stack.is_empty() =>
+			{
+				let root_index = self.component_selection_stack[0];
+				let component = components
+					.iter()
+					.filter(|component| {
+						component.format == format.id && component.plugin == format.plugin
+					})
+					.nth(root_index)
+					.cloned();
+				let Some(component) = component else {
+					self.components = ComponentSet::Template(Arc::default());
+					self.loading_path = None;
+					self.worker_state = WorkerState::Error(
+						"Selected template component is no longer available".to_string(),
+					);
+					return;
+				};
+				Task::Explore {
+					component,
+					subpath: (!self.path.is_empty()).then(|| self.path.clone()),
+					key,
+				}
+			}
 			BrowseMode::Template { components, .. } => {
 				let components = components
 					.iter()
@@ -268,27 +306,68 @@ impl State {
 	}
 
 	fn enter_selected_component(&mut self) {
-		if matches!(self.mode, BrowseMode::Template { .. }) {
-			return;
-		}
 		let Some(index) = self.component_list_state.selected() else {
 			return;
 		};
-		let ComponentSet::Discovered(components) = &self.components else {
-			return;
-		};
-		let Some(component) = components.get(index) else {
-			return;
-		};
-		if component.has_children {
-			self.component_selection_stack.push(index);
-			self.path = component.info.path.clone();
-			self.component_list_state.select_first();
-			self.fetch_components();
+		match &self.mode {
+			BrowseMode::Instance { .. } => {
+				let ComponentSet::Discovered(components) = &self.components else {
+					return;
+				};
+				let Some(component) = components.get(index) else {
+					return;
+				};
+				if component.has_children {
+					self.component_selection_stack.push(index);
+					self.path = component.info.path.clone();
+					self.component_list_state.select_first();
+					self.fetch_components();
+				}
+			}
+			BrowseMode::Template { .. } => {
+				match &self.components {
+					ComponentSet::Template(components) => {
+						let Some((_, info)) = components.get(index) else {
+							return;
+						};
+						if info.edit_mode != Some(ComponentEditMode::Explore) {
+							return;
+						}
+						self.component_selection_stack.push(index);
+						self.path.clear();
+					}
+					ComponentSet::Explored(components) => {
+						let Some(info) = components.get(index) else {
+							return;
+						};
+						if info.edit_mode != Some(ComponentEditMode::Explore) {
+							return;
+						}
+						self.component_selection_stack.push(index);
+						self.path = info.path.clone();
+					}
+					ComponentSet::Discovered(_) => return,
+				};
+				self.component_list_state.select_first();
+				self.fetch_components();
+			}
 		}
 	}
 
 	fn navigate_parent(&mut self) {
+		if matches!(self.mode, BrowseMode::Template { .. }) {
+			let Some(selected_index) = self.component_selection_stack.pop() else {
+				return;
+			};
+			if self.component_selection_stack.is_empty() {
+				self.path.clear();
+			} else {
+				self.path = parent_component_path(&self.path).unwrap_or_default();
+			}
+			self.component_list_state.select(Some(selected_index));
+			self.fetch_components();
+			return;
+		}
 		let Some(parent) = parent_component_path(&self.path) else {
 			return;
 		};
@@ -296,6 +375,13 @@ impl State {
 		self.component_list_state
 			.select(Some(self.component_selection_stack.pop().unwrap_or(0)));
 		self.fetch_components();
+	}
+
+	fn can_navigate_parent(&self) -> bool {
+		match &self.mode {
+			BrowseMode::Instance { .. } => !self.path.is_empty(),
+			BrowseMode::Template { .. } => !self.component_selection_stack.is_empty(),
+		}
 	}
 }
 
@@ -385,7 +471,7 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 				},
 				KeyCode::Backspace => state.navigate_parent(),
 				KeyCode::Esc => match state.focus {
-					Focus::Components if !state.path.is_empty() => state.navigate_parent(),
+					Focus::Components if state.can_navigate_parent() => state.navigate_parent(),
 					Focus::Components => state.focus = Focus::Formats,
 					Focus::Formats => break,
 				},
@@ -431,6 +517,27 @@ fn render(frame: &mut Frame, state: &mut State) {
 			};
 			format!("Components in {path}")
 		}
+		BrowseMode::Template { id, components, .. }
+			if !state.component_selection_stack.is_empty() =>
+		{
+			let root_index = state.component_selection_stack[0];
+			let root_name = state.selected_format().and_then(|format| {
+				components
+					.iter()
+					.filter(|component| {
+						component.format == format.id && component.plugin == format.plugin
+					})
+					.nth(root_index)
+			});
+			let root_name = root_name.map_or("component", |component| {
+				component.name.as_deref().unwrap_or(&component.path)
+			});
+			if state.path.is_empty() {
+				format!("Components in {root_name}")
+			} else {
+				format!("Components in {root_name}/{}", state.path)
+			}
+		}
 		BrowseMode::Template { id, .. } => format!("Components in template {id}"),
 	};
 	let components_block = browser_block(&components_title, state.focus == Focus::Components);
@@ -451,6 +558,9 @@ fn render(frame: &mut Frame, state: &mut State) {
 			ComponentSet::Template(components) => {
 				template_component_items(components, components_inner.width)
 			}
+			ComponentSet::Explored(components) => {
+				explored_component_items(components, components_inner.width)
+			}
 		};
 		let components = List::default()
 			.items(items)
@@ -469,7 +579,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
 		}
 		(BrowseMode::Template { .. }, Focus::Components) => {
-			"k/j for up/down; tab for formats; q to quit"
+			"k/j for up/down; enter/l to explore; backspace/esc/h to return; tab for formats; q to quit"
 		}
 	};
 	let worker_status = match &state.worker_state {
@@ -518,6 +628,25 @@ fn discovered_component_items(
 		.collect()
 }
 
+fn explored_component_items(components: &[ComponentInfo], width: u16) -> Vec<ListItem<'static>> {
+	components
+		.iter()
+		.map(|info| {
+			component_item(
+				info,
+				info.name.as_deref().unwrap_or(&info.path),
+				if info.edit_mode == Some(ComponentEditMode::Explore) {
+					"▸"
+				} else {
+					"·"
+				},
+				None,
+				width,
+			)
+		})
+		.collect()
+}
+
 fn template_component_items(
 	components: &[(TemplateComponent, ComponentInfo)],
 	width: u16,
@@ -528,7 +657,11 @@ fn template_component_items(
 			component_item(
 				info,
 				&component.path,
-				"·",
+				if info.edit_mode == Some(ComponentEditMode::Explore) {
+					"▸"
+				} else {
+					"·"
+				},
 				component.merge_mode.as_ref().map(merge_mode_label),
 				width,
 			)
@@ -593,6 +726,11 @@ enum Task {
 	},
 	Inspect {
 		components: Vec<TemplateComponent>,
+		key: ComponentPath,
+	},
+	Explore {
+		component: TemplateComponent,
+		subpath: Option<String>,
 		key: ComponentPath,
 	},
 }
@@ -679,6 +817,43 @@ async fn worker_thread(
 					key,
 					result,
 					ComponentSet::Template(Arc::default()),
+					&state_tx,
+					&results_tx,
+				);
+			}
+			Task::Explore {
+				component,
+				subpath,
+				key,
+			} => {
+				let result = match &mode {
+					BrowseMode::Template { .. } => {
+						let storage_dir = paths.internal.join("components");
+						nitrolaunch::template::get_component_contents(
+							&component,
+							subpath.as_deref(),
+							ComponentLocation::Storage,
+							&storage_dir,
+							&paths,
+							&plugins,
+							&mut NoOp,
+						)
+						.await
+						.and_then(|contents| match contents {
+							ComponentContents::Explore(components) => {
+								Ok(ComponentSet::Explored(components.into()))
+							}
+							_ => anyhow::bail!("Component contents are not explorable"),
+						})
+					}
+					BrowseMode::Instance { .. } => Err(anyhow::anyhow!(
+						"Cannot explore template components in instance browsing mode"
+					)),
+				};
+				send_task_result(
+					key,
+					result,
+					ComponentSet::Explored(Arc::default()),
 					&state_tx,
 					&results_tx,
 				);
