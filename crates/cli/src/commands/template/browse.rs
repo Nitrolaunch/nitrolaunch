@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use anyhow::Context;
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent};
 use nitrolaunch::{
 	config_crate::instance::InstanceConfig,
 	instance_crate::template::{
@@ -10,9 +10,9 @@ use nitrolaunch::{
 	},
 	io::paths::Paths,
 	plugin::PluginManager,
-	plugin_crate::hook::hooks::ComponentContents,
+	plugin_crate::{control::Control, hook::hooks::ComponentContents},
 	shared::output::NoOp,
-	template::load_formats,
+	template::{Template, edit_component, get_component_contents, load_formats},
 };
 use ratatui::{
 	DefaultTerminal, Frame,
@@ -28,6 +28,7 @@ use tokio::{
 
 use crate::{
 	commands::CmdData,
+	control::{ControlEditor, ControlEditorEvent},
 	output::{char_width, fit_message_width, icon},
 	prompt::{get_key, pick_instance, pick_template},
 };
@@ -156,6 +157,7 @@ struct State {
 	worker_state_rx: Receiver<WorkerState>,
 	task_tx: Sender<Task>,
 	results_rx: Receiver<ComponentResult>,
+	edit_results_rx: Receiver<EditResult>,
 	formats: Vec<ComponentFormat>,
 	format_list_state: ListState,
 	component_list_state: ListState,
@@ -166,6 +168,8 @@ struct State {
 	component_selection_stack: Vec<usize>,
 	cache: HashMap<ComponentPath, ComponentSet>,
 	loading_path: Option<ComponentPath>,
+	edit_target: Option<EditTarget>,
+	editor: Option<ControlEditor>,
 }
 
 impl State {
@@ -175,9 +179,10 @@ impl State {
 		mode: BrowseMode,
 		formats: Vec<ComponentFormat>,
 	) -> Self {
-		let (state_tx, worker_state_rx) = tokio::sync::mpsc::channel(4);
-		let (task_tx, task_rx) = tokio::sync::mpsc::channel(4);
-		let (results_tx, results_rx) = tokio::sync::mpsc::channel(4);
+		let (state_tx, worker_state_rx) = tokio::sync::mpsc::channel(8);
+		let (task_tx, task_rx) = tokio::sync::mpsc::channel(8);
+		let (results_tx, results_rx) = tokio::sync::mpsc::channel(8);
+		let (edit_results_tx, edit_results_rx) = tokio::sync::mpsc::channel(8);
 		let worker = tokio::spawn(worker_thread(
 			plugins,
 			paths,
@@ -185,6 +190,7 @@ impl State {
 			state_tx,
 			task_rx,
 			results_tx,
+			edit_results_tx,
 		));
 
 		let mut format_list_state = ListState::default();
@@ -198,6 +204,7 @@ impl State {
 			worker_state_rx,
 			task_tx,
 			results_rx,
+			edit_results_rx,
 			formats,
 			format_list_state,
 			component_list_state,
@@ -208,6 +215,8 @@ impl State {
 			component_selection_stack: Vec::new(),
 			cache: HashMap::new(),
 			loading_path: None,
+			edit_target: None,
+			editor: None,
 		};
 		state.fetch_components();
 		state
@@ -354,6 +363,195 @@ impl State {
 		}
 	}
 
+	fn is_editable(&self) -> bool {
+		let selected = self.component_list_state.selected();
+		match (&self.mode, &self.components) {
+			(BrowseMode::Instance { .. }, ComponentSet::Discovered(components)) => selected
+				.and_then(|index| components.get(index))
+				.is_some_and(|component| {
+					!component.has_children && component.info.edit_mode.is_some()
+				}),
+			(BrowseMode::Template { .. }, ComponentSet::Template(components)) => selected
+				.and_then(|index| components.get(index))
+				.is_some_and(|(_, info)| info.edit_mode.is_some()),
+			(BrowseMode::Template { .. }, ComponentSet::Explored(components)) => selected
+				.and_then(|index| components.get(index))
+				.is_some_and(|info| info.edit_mode.is_some()),
+			_ => false,
+		}
+	}
+
+	fn edit_selected_component(&mut self) {
+		if !self.is_editable() || self.edit_target.is_some() || self.editor.is_some() {
+			return;
+		}
+
+		let format = self.selected_format().cloned();
+		let Some(format) = format else {
+			return;
+		};
+
+		let target = match (&self.mode, &self.components) {
+			(BrowseMode::Instance { .. }, ComponentSet::Discovered(components)) => {
+				let Some(component) = self
+					.component_list_state
+					.selected()
+					.and_then(|index| components.get(index))
+					.filter(|component| !component.has_children)
+				else {
+					return;
+				};
+				EditTarget {
+					component: TemplateComponent {
+						path: component.info.path.clone(),
+						format: format.id,
+						plugin: format.plugin,
+						name: component.info.name.clone(),
+						merge_mode: None,
+						hash: String::new(),
+					},
+					subpath: None,
+					name: component
+						.info
+						.name
+						.clone()
+						.unwrap_or_else(|| component.info.path.clone()),
+				}
+			}
+			(BrowseMode::Template { .. }, ComponentSet::Template(components)) => {
+				let Some((component, info)) = self
+					.component_list_state
+					.selected()
+					.and_then(|index| components.get(index))
+					.filter(|(_, info)| {
+						info.edit_mode
+							.is_some_and(|x| x != ComponentEditMode::Explore)
+					})
+				else {
+					return;
+				};
+				EditTarget {
+					component: component.clone(),
+					subpath: None,
+					name: info
+						.name
+						.clone()
+						.or_else(|| component.name.clone())
+						.unwrap_or_else(|| info.path.clone()),
+				}
+			}
+			(BrowseMode::Template { components, .. }, ComponentSet::Explored(infos)) => {
+				let Some(info) = self
+					.component_list_state
+					.selected()
+					.and_then(|index| infos.get(index))
+					.filter(|info| {
+						info.edit_mode
+							.is_some_and(|x| x != ComponentEditMode::Explore)
+					})
+				else {
+					return;
+				};
+				let Some(root_index) = self.component_selection_stack.first().copied() else {
+					return;
+				};
+				let Some(component) = components
+					.iter()
+					.filter(|component| {
+						component.format == format.id && component.plugin == format.plugin
+					})
+					.nth(root_index)
+					.cloned()
+				else {
+					return;
+				};
+				EditTarget {
+					component,
+					subpath: Some(info.path.clone()),
+					name: info.name.clone().unwrap_or_else(|| info.path.clone()),
+				}
+			}
+			_ => return,
+		};
+
+		let _ = self.task_tx.try_send(Task::GetContents(target));
+	}
+
+	fn handle_edit_result(&mut self, result: EditResult) {
+		match result {
+			EditResult::Contents { target, contents } => match contents {
+				ComponentContents::Control { schema, value } => {
+					let control = Control {
+						id: String::new(),
+						name: target.name.clone(),
+						schema,
+						..Control::default()
+					};
+					match ControlEditor::new(control, Some(value)) {
+						Ok(editor) => {
+							self.edit_target = Some(target);
+							self.editor = Some(editor);
+							self.worker_state = WorkerState::Success;
+						}
+						Err(error) => {
+							self.worker_state = WorkerState::Error(error.to_string());
+						}
+					}
+				}
+				ComponentContents::Text(_) => {
+					self.edit_target = None;
+					self.worker_state =
+						WorkerState::Error("Text component editing is not implemented".to_string());
+				}
+				ComponentContents::Explore(_) => {
+					self.edit_target = None;
+					self.worker_state =
+						WorkerState::Error("Selected component is not a control".to_string());
+				}
+			},
+			EditResult::Saved => {
+				if self.edit_target.is_none() {
+					return;
+				}
+				if let Some(key) = self.current_key() {
+					self.cache.remove(&key);
+				}
+				self.fetch_components();
+				self.edit_target = None;
+				self.editor = None;
+			}
+		}
+	}
+
+	fn handle_editor_key(&mut self, key: KeyEvent) {
+		let Some(editor) = self.editor.as_mut() else {
+			return;
+		};
+		match editor.handle_key(key) {
+			ControlEditorEvent::Pending => {}
+			ControlEditorEvent::Cancel => {
+				self.editor = None;
+				self.edit_target = None;
+			}
+			ControlEditorEvent::Save(value) => {
+				let Some(target) = &self.edit_target else {
+					return;
+				};
+				let Some(editor) = self.editor.take() else {
+					return;
+				};
+				let contents = ComponentContents::Control {
+					schema: editor.control.schema,
+					value,
+				};
+				let _ = self.task_tx.try_send(Task::EditContents {
+					target: target.clone(),
+					contents,
+				});
+			}
+		}
+	}
+
 	fn navigate_parent(&mut self) {
 		if matches!(self.mode, BrowseMode::Template { .. }) {
 			let Some(selected_index) = self.component_selection_stack.pop() else {
@@ -436,46 +634,59 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 			}
 			should_render = true;
 		}
+		if let Ok(result) = state.edit_results_rx.try_recv() {
+			state.handle_edit_result(result);
+			should_render = true;
+		}
 
 		if let Some(key) = get_key()? {
 			should_render = true;
-			match key.code {
-				KeyCode::Char('q') => break,
-				KeyCode::Tab => {
-					state.focus = match state.focus {
-						Focus::Formats => Focus::Components,
-						Focus::Components => Focus::Formats,
-					};
-				}
-				KeyCode::Up | KeyCode::Char('k') => match state.focus {
-					Focus::Formats => state.move_format_selection(false),
-					Focus::Components => state.component_list_state.select_previous(),
-				},
-				KeyCode::Down | KeyCode::Char('j') => match state.focus {
-					Focus::Formats => state.move_format_selection(true),
-					Focus::Components => state.component_list_state.select_next(),
-				},
-				KeyCode::Left | KeyCode::Char('h') => {
-					if state.focus == Focus::Components {
-						state.navigate_parent()
+			if state.editor.is_some() {
+				state.handle_editor_key(key);
+			} else {
+				match key.code {
+					KeyCode::Char('q') => break,
+					KeyCode::Tab => {
+						state.focus = match state.focus {
+							Focus::Formats => Focus::Components,
+							Focus::Components => Focus::Formats,
+						};
 					}
-				}
-				KeyCode::Right | KeyCode::Char('l') => {
-					if state.focus == Focus::Components {
-						state.enter_selected_component()
+					KeyCode::Up | KeyCode::Char('k') => match state.focus {
+						Focus::Formats => state.move_format_selection(false),
+						Focus::Components => state.component_list_state.select_previous(),
+					},
+					KeyCode::Down | KeyCode::Char('j') => match state.focus {
+						Focus::Formats => state.move_format_selection(true),
+						Focus::Components => state.component_list_state.select_next(),
+					},
+					KeyCode::Left | KeyCode::Char('h') => {
+						if state.focus == Focus::Components {
+							state.navigate_parent()
+						}
 					}
+					KeyCode::Right | KeyCode::Char('l') => {
+						if state.focus == Focus::Components {
+							state.enter_selected_component()
+						}
+					}
+					KeyCode::Enter => match state.focus {
+						Focus::Formats => state.focus = Focus::Components,
+						Focus::Components => state.enter_selected_component(),
+					},
+					KeyCode::Char('e') => {
+						if state.focus == Focus::Components {
+							state.edit_selected_component()
+						}
+					}
+					KeyCode::Backspace => state.navigate_parent(),
+					KeyCode::Esc => match state.focus {
+						Focus::Components if state.can_navigate_parent() => state.navigate_parent(),
+						Focus::Components => state.focus = Focus::Formats,
+						Focus::Formats => break,
+					},
+					_ => {}
 				}
-				KeyCode::Enter => match state.focus {
-					Focus::Formats => state.focus = Focus::Components,
-					Focus::Components => state.enter_selected_component(),
-				},
-				KeyCode::Backspace => state.navigate_parent(),
-				KeyCode::Esc => match state.focus {
-					Focus::Components if state.can_navigate_parent() => state.navigate_parent(),
-					Focus::Components => state.focus = Focus::Formats,
-					Focus::Formats => break,
-				},
-				_ => {}
 			}
 		}
 
@@ -573,13 +784,13 @@ fn render(frame: &mut Frame, state: &mut State) {
 		);
 	}
 
-	let hint = match (&state.mode, state.focus) {
-		(_, Focus::Formats) => "k/j for up/down; tab/enter to enter components; esc/q to quit",
-		(BrowseMode::Instance { .. }, Focus::Components) => {
-			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
+	let hint = match state.focus {
+		Focus::Formats => "k/j for up/down; tab/enter to enter components; esc/q to quit",
+		Focus::Components if state.is_editable() => {
+			"k/j for up/down; enter/l to open; backspace/esc/h to return; e to edit; tab for formats; q to quit"
 		}
-		(BrowseMode::Template { .. }, Focus::Components) => {
-			"k/j for up/down; enter/l to explore; backspace/esc/h to return; tab for formats; q to quit"
+		Focus::Components => {
+			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
 		}
 	};
 	let worker_status = match &state.worker_state {
@@ -595,6 +806,9 @@ fn render(frame: &mut Frame, state: &mut State) {
 		Paragraph::new(worker_status).style(Style::new().gray()),
 		worker_area,
 	);
+	if let Some(editor) = &state.editor {
+		editor.render(frame, frame.area());
+	}
 }
 
 fn browser_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
@@ -733,10 +947,31 @@ enum Task {
 		subpath: Option<String>,
 		key: ComponentPath,
 	},
+	GetContents(EditTarget),
+	EditContents {
+		target: EditTarget,
+		contents: ComponentContents,
+	},
 }
 
 type ComponentResult = (ComponentPath, ComponentSet);
 
+#[derive(Clone)]
+struct EditTarget {
+	component: TemplateComponent,
+	subpath: Option<String>,
+	name: String,
+}
+
+enum EditResult {
+	Contents {
+		target: EditTarget,
+		contents: ComponentContents,
+	},
+	Saved,
+}
+
+#[derive(PartialEq)]
 enum WorkerState {
 	Idle,
 	Running,
@@ -751,6 +986,7 @@ async fn worker_thread(
 	state_tx: Sender<WorkerState>,
 	mut task_rx: Receiver<Task>,
 	results_tx: Sender<ComponentResult>,
+	edit_results_tx: Sender<EditResult>,
 ) {
 	while let Some(task) = task_rx.recv().await {
 		let _ = state_tx.try_send(WorkerState::Running);
@@ -829,7 +1065,7 @@ async fn worker_thread(
 				let result = match &mode {
 					BrowseMode::Template { .. } => {
 						let storage_dir = paths.internal.join("components");
-						nitrolaunch::template::get_component_contents(
+						get_component_contents(
 							&component,
 							subpath.as_deref(),
 							ComponentLocation::Storage,
@@ -857,6 +1093,88 @@ async fn worker_thread(
 					&state_tx,
 					&results_tx,
 				);
+			}
+			Task::GetContents(target) => {
+				let result = match &mode {
+					BrowseMode::Instance { instance_dir, .. } => {
+						get_component_contents(
+							&target.component,
+							target.subpath.as_deref(),
+							ComponentLocation::Instance,
+							instance_dir,
+							&paths,
+							&plugins,
+							&mut NoOp,
+						)
+						.await
+					}
+					BrowseMode::Template { .. } => {
+						let storage_dir = paths.internal.join("components");
+						get_component_contents(
+							&target.component,
+							target.subpath.as_deref(),
+							ComponentLocation::Storage,
+							&storage_dir,
+							&paths,
+							&plugins,
+							&mut NoOp,
+						)
+						.await
+					}
+				};
+				match result {
+					Ok(result) => {
+						let _ = edit_results_tx.try_send(EditResult::Contents {
+							target,
+							contents: result,
+						});
+						let _ = state_tx.try_send(WorkerState::Success);
+					}
+					Err(error) => {
+						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+					}
+				}
+			}
+			Task::EditContents { target, contents } => {
+				let result = match &mode {
+					BrowseMode::Instance { instance_dir, .. } => {
+						edit_component(
+							&target.component,
+							target.subpath.as_deref(),
+							ComponentLocation::Instance,
+							instance_dir,
+							contents,
+							true,
+							&paths,
+							&plugins,
+							&mut NoOp,
+						)
+						.await
+					}
+					BrowseMode::Template { id, .. } => {
+						let template_path = Template::get_path(&paths.config.join("templates"), id);
+						match Template::load(&template_path) {
+							Ok(mut template) => template
+								.edit_component(
+									&target.component,
+									target.subpath.as_deref(),
+									contents,
+									&paths,
+									&plugins,
+									&mut NoOp,
+								)
+								.await
+								.map(Some),
+							Err(error) => Err(error),
+						}
+					}
+				};
+				if let Err(e) = &result {
+					let _ = state_tx.try_send(WorkerState::Error(e.to_string()));
+				} else {
+					let _ = edit_results_tx.try_send(EditResult::Saved);
+					let _ = state_tx.try_send(WorkerState::Success);
+				}
 			}
 		}
 	}

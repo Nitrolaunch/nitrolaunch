@@ -161,7 +161,7 @@ pub enum ControlEditorEvent {
 
 /// State and popup UI for editing one control.
 pub struct ControlEditor {
-	control: Control,
+	pub control: Control,
 	value: Value,
 	state: EditorState,
 	error: Option<String>,
@@ -248,11 +248,7 @@ impl ControlEditor {
 		match &self.state {
 			EditorState::Boolean => {
 				let enabled = self.value.as_bool().unwrap_or(false);
-				let state = if enabled {
-					"[x] Enabled"
-				} else {
-					"[ ] Disabled"
-				};
+				let state = if enabled { "[x] True" } else { "[ ] False" };
 				frame.render_widget(Paragraph::new(state).centered(), editor_area);
 			}
 			EditorState::Text(text) => frame.render_widget(text, editor_area),
@@ -284,9 +280,9 @@ impl ControlEditor {
 			Some(error) => Span::styled(error, Style::default().fg(Red)),
 			None => match self.state {
 				EditorState::Boolean | EditorState::Choice { .. } => {
-					Span::from("space: toggle  enter: apply  esc: cancel")
+					Span::from("space to toggle; enter to apply; esc to cancel")
 				}
-				EditorState::Text(_) => Span::from("ctrl+enter: apply  esc: cancel"),
+				EditorState::Text(_) => Span::from("ctrl + enter to apply; esc to cancel"),
 			},
 		};
 		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);
