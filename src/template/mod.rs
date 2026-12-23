@@ -8,7 +8,8 @@ use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
 	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentFormat, ComponentInfo,
-	ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
+	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON,
+	TemplateComponent, TemplateData,
 };
 use nitro_plugin::hook::hooks::{
 	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents,
@@ -39,8 +40,8 @@ pub struct Template {
 
 impl Template {
 	/// Gets the path to a template from the templates directory and template ID
-	pub fn get_path(templates_dir: &Path, id: &TemplateID) -> PathBuf {
-		templates_dir.join(&**id)
+	pub fn get_path(templates_dir: &Path, id: &str) -> PathBuf {
+		templates_dir.join(id)
 	}
 
 	/// Loads a template from a path
@@ -157,6 +158,44 @@ impl Template {
 			.context("Failed to save template after including component")?;
 
 		Ok(())
+	}
+
+	/// Edits a stored component and saves the updated component reference to this template.
+	pub async fn edit_component(
+		&mut self,
+		component: &TemplateComponent,
+		subpath: Option<&str>,
+		new_contents: ComponentContents,
+		paths: &Paths,
+		plugins: &PluginManager,
+		o: &mut impl NitroOutput,
+	) -> anyhow::Result<TemplateComponent> {
+		let index = self
+			.data
+			.components
+			.iter()
+			.position(|registered| registered == component)
+			.context("Component is not registered in this template")?;
+		let storage_dir = paths.internal.join("components");
+		let updated = edit_component(
+			component,
+			subpath,
+			ComponentLocation::Storage,
+			&storage_dir,
+			new_contents,
+			true,
+			paths,
+			plugins,
+			o,
+		)
+		.await?
+		.context("Editing a stored template component did not return an updated component")?;
+
+		self.data.components[index] = updated.clone();
+		self.save()
+			.context("Failed to save template after editing component")?;
+
+		Ok(updated)
 	}
 }
 
