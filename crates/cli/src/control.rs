@@ -155,8 +155,8 @@ pub fn render_control_list(
 #[derive(Debug, PartialEq)]
 pub enum ControlEditorEvent {
 	Pending,
-	Save(Value),
 	Cancel,
+	Save(Value),
 }
 
 /// State and popup UI for editing one control.
@@ -282,7 +282,7 @@ impl ControlEditor {
 				EditorState::Boolean | EditorState::Choice { .. } => {
 					Span::from("space to toggle; enter to apply; esc to cancel")
 				}
-				EditorState::Text(_) => Span::from("ctrl + enter to apply; esc to cancel"),
+				EditorState::Text(_) => Span::from("ctrl+enter to apply; esc to cancel"),
 			},
 		};
 		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);

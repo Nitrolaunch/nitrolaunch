@@ -1,26 +1,27 @@
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use anyhow::Context;
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use nitrolaunch::{
+	config::Config,
 	config_crate::instance::InstanceConfig,
 	instance_crate::template::{
 		ComponentEditMode, ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode,
 		DiscoveredComponent, TemplateComponent,
 	},
 	io::paths::Paths,
-	plugin::PluginManager,
 	plugin_crate::{control::Control, hook::hooks::ComponentContents},
-	shared::output::NoOp,
-	template::{Template, edit_component, get_component_contents, load_formats},
+	shared::{id::TemplateID, output::NoOp},
+	template::{edit_component, get_component_contents, load_formats},
 };
 use ratatui::{
 	DefaultTerminal, Frame,
-	layout::{Constraint, Layout},
+	layout::{Constraint, Layout, Rect},
 	style::Style,
 	text::{Line, Span},
-	widgets::{Block, List, ListItem, ListState, Paragraph},
+	widgets::{Block, Clear, List, ListItem, ListState, Paragraph},
 };
+use ratatui_textarea::TextArea;
 use tokio::{
 	sync::mpsc::{Receiver, Sender},
 	task::JoinHandle,
@@ -54,7 +55,7 @@ pub async fn run_instance(data: &mut CmdData<'_>, instance: Option<String>) -> a
 	formats.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
 	let state = State::new(
-		data.config.get().plugins.clone(),
+		data.config.take().unwrap(),
 		data.paths.clone(),
 		BrowseMode::Instance {
 			instance_config,
@@ -85,7 +86,7 @@ pub async fn run_template(data: &mut CmdData<'_>, template: Option<String>) -> a
 	formats.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
 	let state = State::new(
-		config.plugins.clone(),
+		data.config.take().unwrap(),
 		data.paths.clone(),
 		BrowseMode::Template {
 			id: template_id.to_string(),
@@ -169,22 +170,17 @@ struct State {
 	cache: HashMap<ComponentPath, ComponentSet>,
 	loading_path: Option<ComponentPath>,
 	edit_target: Option<EditTarget>,
-	editor: Option<ControlEditor>,
+	editor: Option<Editor>,
 }
 
 impl State {
-	fn new(
-		plugins: PluginManager,
-		paths: Paths,
-		mode: BrowseMode,
-		formats: Vec<ComponentFormat>,
-	) -> Self {
+	fn new(config: Config, paths: Paths, mode: BrowseMode, formats: Vec<ComponentFormat>) -> Self {
 		let (state_tx, worker_state_rx) = tokio::sync::mpsc::channel(8);
 		let (task_tx, task_rx) = tokio::sync::mpsc::channel(8);
 		let (results_tx, results_rx) = tokio::sync::mpsc::channel(8);
 		let (edit_results_tx, edit_results_rx) = tokio::sync::mpsc::channel(8);
 		let worker = tokio::spawn(worker_thread(
-			plugins,
+			config,
 			paths,
 			mode.clone(),
 			state_tx,
@@ -490,7 +486,7 @@ impl State {
 					match ControlEditor::new(control, Some(value)) {
 						Ok(editor) => {
 							self.edit_target = Some(target);
-							self.editor = Some(editor);
+							self.editor = Some(Editor::Control(editor));
 							self.worker_state = WorkerState::Success;
 						}
 						Err(error) => {
@@ -498,16 +494,13 @@ impl State {
 						}
 					}
 				}
-				ComponentContents::Text(_) => {
-					self.edit_target = None;
-					self.worker_state =
-						WorkerState::Error("Text component editing is not implemented".to_string());
+				ComponentContents::Text(contents) => {
+					self.edit_target = Some(target);
+					self.editor = Some(Editor::Text(TextArea::new(
+						contents.split('\n').map(str::to_owned).collect(),
+					)));
 				}
-				ComponentContents::Explore(_) => {
-					self.edit_target = None;
-					self.worker_state =
-						WorkerState::Error("Selected component is not a control".to_string());
-				}
+				ComponentContents::Explore(_) => {}
 			},
 			EditResult::Saved => {
 				if self.edit_target.is_none() {
@@ -524,26 +517,39 @@ impl State {
 	}
 
 	fn handle_editor_key(&mut self, key: KeyEvent) {
-		let Some(editor) = self.editor.as_mut() else {
-			return;
+		let action = match self.editor.as_mut() {
+			Some(Editor::Control(editor)) => match editor.handle_key(key) {
+				ControlEditorEvent::Pending => EditorAction::Pending,
+				ControlEditorEvent::Cancel => EditorAction::Cancel,
+				ControlEditorEvent::Save(value) => EditorAction::Save(ComponentContents::Control {
+					schema: editor.control.schema.clone(),
+					value,
+				}),
+			},
+			Some(Editor::Text(editor)) => match key.code {
+				KeyCode::Esc => EditorAction::Cancel,
+				KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
+					EditorAction::Save(ComponentContents::Text(editor.lines().join("\n")))
+				}
+				_ => {
+					editor.input(key);
+					EditorAction::Pending
+				}
+			},
+			None => return,
 		};
-		match editor.handle_key(key) {
-			ControlEditorEvent::Pending => {}
-			ControlEditorEvent::Cancel => {
+
+		match action {
+			EditorAction::Pending => {}
+			EditorAction::Cancel => {
 				self.editor = None;
 				self.edit_target = None;
 			}
-			ControlEditorEvent::Save(value) => {
+			EditorAction::Save(contents) => {
 				let Some(target) = &self.edit_target else {
 					return;
 				};
-				let Some(editor) = self.editor.take() else {
-					return;
-				};
-				let contents = ComponentContents::Control {
-					schema: editor.control.schema,
-					value,
-				};
+				self.editor = None;
 				let _ = self.task_tx.try_send(Task::EditContents {
 					target: target.clone(),
 					contents,
@@ -785,12 +791,12 @@ fn render(frame: &mut Frame, state: &mut State) {
 	}
 
 	let hint = match state.focus {
-		Focus::Formats => "k/j for up/down; tab/enter to enter components; esc/q to quit",
+		Focus::Formats => "k/j for up/down; tab/enter to focus components; esc/q to quit",
 		Focus::Components if state.is_editable() => {
-			"k/j for up/down; enter/l to open; backspace/esc/h to return; e to edit; tab for formats; q to quit"
+			"k/j for up/down; enter/l to open; esc/h to return; e to edit; tab for formats"
 		}
 		Focus::Components => {
-			"k/j for up/down; enter/l to open; backspace/esc/h to return; tab for formats; q to quit"
+			"k/j for up/down; enter/l to open; esc/h to return; tab for formats"
 		}
 	};
 	let worker_status = match &state.worker_state {
@@ -807,8 +813,36 @@ fn render(frame: &mut Frame, state: &mut State) {
 		worker_area,
 	);
 	if let Some(editor) = &state.editor {
-		editor.render(frame, frame.area());
+		match editor {
+			Editor::Control(editor) => editor.render(frame, frame.area()),
+			Editor::Text(editor) => render_text_editor(
+				frame,
+				editor,
+				components_area,
+				state
+					.edit_target
+					.as_ref()
+					.map(|x| x.name.as_str())
+					.unwrap_or("component"),
+			),
+		}
 	}
+}
+
+fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: Rect, name: &str) {
+	let [editor_area, hint_area] = area.layout(&Layout::vertical([
+		Constraint::Fill(1),
+		Constraint::Length(1),
+	]));
+	let block = Block::bordered().title(format!("Edit {name}"));
+	let inner = block.inner(editor_area);
+	frame.render_widget(Clear, editor_area);
+	frame.render_widget(block, editor_area);
+	frame.render_widget(editor, inner);
+	frame.render_widget(
+		Paragraph::new("ctrl+enter to save; esc to cancel"),
+		hint_area,
+	);
 }
 
 fn browser_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
@@ -971,6 +1005,17 @@ enum EditResult {
 	Saved,
 }
 
+enum Editor {
+	Control(ControlEditor),
+	Text(TextArea<'static>),
+}
+
+enum EditorAction {
+	Pending,
+	Cancel,
+	Save(ComponentContents),
+}
+
 #[derive(PartialEq)]
 enum WorkerState {
 	Idle,
@@ -980,7 +1025,7 @@ enum WorkerState {
 }
 
 async fn worker_thread(
-	plugins: PluginManager,
+	mut config: Config,
 	paths: Paths,
 	mode: BrowseMode,
 	state_tx: Sender<WorkerState>,
@@ -1002,7 +1047,7 @@ async fn worker_thread(
 						instance_dir,
 						instance_config,
 						&paths,
-						&plugins,
+						&config.plugins,
 						&mut NoOp,
 					)
 					.await
@@ -1027,7 +1072,7 @@ async fn worker_thread(
 						&components,
 						instance_config,
 						&paths,
-						&plugins,
+						&config.plugins,
 						&mut NoOp,
 					)
 					.await
@@ -1071,7 +1116,7 @@ async fn worker_thread(
 							ComponentLocation::Storage,
 							&storage_dir,
 							&paths,
-							&plugins,
+							&config.plugins,
 							&mut NoOp,
 						)
 						.await
@@ -1103,7 +1148,7 @@ async fn worker_thread(
 							ComponentLocation::Instance,
 							instance_dir,
 							&paths,
-							&plugins,
+							&config.plugins,
 							&mut NoOp,
 						)
 						.await
@@ -1116,7 +1161,7 @@ async fn worker_thread(
 							ComponentLocation::Storage,
 							&storage_dir,
 							&paths,
-							&plugins,
+							&config.plugins,
 							&mut NoOp,
 						)
 						.await
@@ -1146,26 +1191,29 @@ async fn worker_thread(
 							contents,
 							true,
 							&paths,
-							&plugins,
+							&config.plugins,
 							&mut NoOp,
 						)
 						.await
 					}
 					BrowseMode::Template { id, .. } => {
-						let template_path = Template::get_path(&paths.config.join("templates"), id);
-						match Template::load(&template_path) {
-							Ok(mut template) => template
-								.edit_component(
-									&target.component,
-									target.subpath.as_deref(),
-									contents,
-									&paths,
-									&plugins,
-									&mut NoOp,
-								)
-								.await
-								.map(Some),
-							Err(error) => Err(error),
+						let template = config.templates.get_mut(&TemplateID::from(id.clone()));
+						match template {
+							Some(template) => {
+								let _ = template.reload();
+								template
+									.edit_component(
+										&target.component,
+										target.subpath.as_deref(),
+										contents,
+										&paths,
+										&config.plugins,
+										&mut NoOp,
+									)
+									.await
+									.map(Some)
+							}
+							None => Err(anyhow::anyhow!("Template not found")),
 						}
 					}
 				};

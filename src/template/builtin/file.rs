@@ -52,6 +52,7 @@ static EDITABLE_FILES: &[&str] = &[
 	"ini",
 	"cfg",
 	"conf",
+	"log",
 ];
 
 pub async fn apply(

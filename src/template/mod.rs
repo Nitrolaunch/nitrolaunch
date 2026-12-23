@@ -57,6 +57,12 @@ impl Template {
 		})
 	}
 
+	/// Reloads the template data from disk
+	pub fn reload(&mut self) -> anyhow::Result<()> {
+		*self = Self::load(&self.path)?;
+		Ok(())
+	}
+
 	/// Saves the template to disk
 	pub fn save(&self) -> anyhow::Result<()> {
 		let _ = std::fs::create_dir_all(&self.path);
