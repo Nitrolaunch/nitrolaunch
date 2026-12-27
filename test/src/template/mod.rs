@@ -4,7 +4,7 @@ mod json;
 mod support;
 
 pub use apply::{
-	apply_removes_stale_component, apply_updates_component_contents,
+	apply_inherited_components, apply_removes_stale_component, apply_updates_component_contents,
 	apply_updates_component_merge_mode, apply_updates_component_path, apply_with_existing_lock,
 	apply_without_lock,
 };

@@ -1,5 +1,5 @@
 use std::{
-	collections::HashMap,
+	collections::{HashMap, HashSet},
 	path::{Path, PathBuf},
 };
 
@@ -112,6 +112,25 @@ impl Template {
 	/// Sets the consolidated configuration for the template
 	pub fn set_consolidated_config(&mut self, config: TemplateConfig) {
 		self.config = config;
+	}
+
+	/// Adds components from this template to the provided set
+	pub fn include_components(&self, components: &mut HashSet<TemplateComponent>) {
+		components.extend(self.data.components.iter().cloned());
+	}
+
+	/// Recursively adds components from this template and its parent templates to the provided set
+	pub fn include_components_recursive(
+		&self,
+		components: &mut HashSet<TemplateComponent>,
+		templates: &HashMap<TemplateID, Template>,
+	) {
+		self.include_components(components);
+		for template_id in self.data.config.instance.from.iter() {
+			if let Some(template) = templates.get(&TemplateID::from(template_id.clone())) {
+				template.include_components_recursive(components, templates);
+			}
+		}
 	}
 
 	/// Includes a component from an instance in the template

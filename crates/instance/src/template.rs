@@ -1,5 +1,6 @@
 use std::{
 	collections::HashMap,
+	hash::Hash,
 	path::{Path, PathBuf},
 	sync::LazyLock,
 };
@@ -156,6 +157,15 @@ impl PartialEq for TemplateComponent {
 }
 
 impl Eq for TemplateComponent {}
+
+impl Hash for TemplateComponent {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		self.path.hash(state);
+		self.format.hash(state);
+		self.plugin.hash(state);
+		self.hash.hash(state);
+	}
+}
 
 /// Component that was found in an instance or storage. Represents a preview of the component.
 #[derive(Serialize, Deserialize, Clone)]

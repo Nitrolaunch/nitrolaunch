@@ -1,4 +1,7 @@
-use std::{cmp::Reverse, collections::HashMap};
+use std::{
+	cmp::Reverse,
+	collections::{HashMap, HashSet},
+};
 
 use anyhow::{Context, bail};
 use nitro_instance::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode};
@@ -40,15 +43,14 @@ pub async fn apply_templates(
 	let storage_dir = paths.internal.join("components");
 	let _ = std::fs::create_dir_all(&storage_dir);
 
-	// TODO: Resolve subtemplates / inheritance
-	let mut all_components = Vec::new();
+	let mut all_components = HashSet::new();
 	for template in instance.config().from.iter() {
 		let template = templates
 			.get(&TemplateID::from(template.clone()))
 			.expect("Template should exist from config verification");
-
-		all_components.extend(template.data.components.iter().cloned());
+		template.include_components_recursive(&mut all_components, templates);
 	}
+	let all_components: Vec<_> = all_components.into_iter().collect();
 
 	// First remove any components that are no longer in the templates
 	let stale_components = inst_lock.get_removed_components(&all_components);

@@ -33,6 +33,7 @@ async fn main() -> ExitCode {
 	println!("Running tests...");
 	run_test!(general::test_create);
 	run_test!(template::apply_without_lock);
+	run_test!(template::apply_inherited_components);
 	run_test!(template::apply_with_existing_lock);
 	run_test!(template::apply_removes_stale_component);
 	run_test!(template::apply_updates_component_contents);

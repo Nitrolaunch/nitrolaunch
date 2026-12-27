@@ -795,9 +795,7 @@ fn render(frame: &mut Frame, state: &mut State) {
 		Focus::Components if state.is_editable() => {
 			"k/j for up/down; enter/l to open; esc/h to return; e to edit; tab for formats"
 		}
-		Focus::Components => {
-			"k/j for up/down; enter/l to open; esc/h to return; tab for formats"
-		}
+		Focus::Components => "k/j for up/down; enter/l to open; esc/h to return; tab for formats",
 	};
 	let worker_status = match &state.worker_state {
 		WorkerState::Idle => "Idle".to_string(),
