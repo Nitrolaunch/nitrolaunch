@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use anyhow::Context;
 use nitrolaunch::{
@@ -6,6 +6,8 @@ use nitrolaunch::{
 		ComponentApplyMode, ComponentLocation, ComponentMergeMode, TemplateComponent,
 	},
 	plugin_crate::{control::ControlSchema, hook::hooks::ComponentContents},
+	shared::id::TemplateID,
+	template::Template,
 	template::builtin::{
 		apply_builtin_component, edit_component, get_component_contents, remove_builtin_component,
 	},
@@ -585,4 +587,56 @@ pub async fn edit_stored_json_component(rt: &TestRuntime) -> anyhow::Result<()> 
 		}
 		_ => anyhow::bail!("Expected the edited stored JSON scalar to use a control"),
 	}
+}
+
+pub async fn edit_stored_json_component_removes_unused_old_hash(
+	rt: &TestRuntime,
+) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(
+		source.join("options.json"),
+		serde_json::to_vec_pretty(&json!({"settings": {"name": "before"}}))?,
+	)?;
+
+	let component = json_component("options.json:settings", ComponentMergeMode::Replace);
+	let original = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+		.await?
+		.unwrap();
+	let old_hash = original.hash.clone();
+	let old_bucket = storage
+		.join("structured")
+		.join(format!("{}.json", &old_hash[..2]));
+	assert(
+		old_bucket.exists(),
+		"old JSON component hash is initially stored",
+	)?;
+
+	let templates: HashMap<TemplateID, Template> = HashMap::new();
+	let is_still_used = Template::is_component_used(&original, &templates, None);
+	assert(
+		!is_still_used,
+		"is_component_used returns false for unused test component",
+	)?;
+
+	let edited = edit_component(
+		&original,
+		Some("name"),
+		ComponentLocation::Storage,
+		&storage,
+		&ComponentContents::Control {
+			schema: ControlSchema::String { lowercase: false },
+			value: json!("after"),
+		},
+		is_still_used,
+	)
+	.await?
+	.unwrap();
+	assert(
+		edited.hash != old_hash,
+		"editing creates a new component hash",
+	)?;
+	assert_file_not_exists(&old_bucket)
 }

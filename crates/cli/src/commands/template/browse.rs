@@ -12,7 +12,7 @@ use nitrolaunch::{
 	io::paths::Paths,
 	plugin_crate::{control::Control, hook::hooks::ComponentContents},
 	shared::{id::TemplateID, output::NoOp},
-	template::{edit_component, get_component_contents, load_formats},
+	template::{Template, edit_component, get_component_contents, load_formats},
 };
 use ratatui::{
 	DefaultTerminal, Frame,
@@ -1187,7 +1187,7 @@ async fn worker_thread(
 							ComponentLocation::Instance,
 							instance_dir,
 							contents,
-							true,
+							false,
 							&paths,
 							&config.plugins,
 							&mut NoOp,
@@ -1195,7 +1195,13 @@ async fn worker_thread(
 						.await
 					}
 					BrowseMode::Template { id, .. } => {
-						let template = config.templates.get_mut(&TemplateID::from(id.clone()));
+						let id = TemplateID::from(id.clone());
+						let is_still_used = Template::is_component_used(
+							&target.component,
+							&config.templates,
+							Some(&id),
+						);
+						let template = config.templates.get_mut(&id);
 						match template {
 							Some(template) => {
 								let _ = template.reload();
@@ -1204,6 +1210,7 @@ async fn worker_thread(
 										&target.component,
 										target.subpath.as_deref(),
 										contents,
+										is_still_used,
 										&paths,
 										&config.plugins,
 										&mut NoOp,
