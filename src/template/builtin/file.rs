@@ -20,7 +20,7 @@ use tar::Archive;
 static SKIPPED_HASH: &str = "SKIPPED";
 
 static FILE_ICON_ASSOCIATIONS: &[(&str, NitroIcon)] = &[
-	("txt", NitroIcon::Text),
+	("txt", NitroIcon::File),
 	("json", NitroIcon::CurlyBraces),
 	("xml", NitroIcon::CurlyBraces),
 	("yml", NitroIcon::CurlyBraces),
