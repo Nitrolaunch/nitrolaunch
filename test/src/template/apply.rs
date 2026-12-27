@@ -145,6 +145,74 @@ pub async fn apply_without_lock(rt: &TestRuntime) -> anyhow::Result<()> {
 	)
 }
 
+pub async fn apply_inherited_components(rt: &TestRuntime) -> anyhow::Result<()> {
+	let instance_dir = rt.paths.data.join("instance");
+	std::fs::create_dir_all(&instance_dir)?;
+
+	let inherited_component = store_file_component(
+		rt,
+		"inherited.txt",
+		"inherited contents",
+		ComponentMergeMode::Replace,
+	)
+	.await?;
+
+	let parent_id = TemplateID::from("parent-template");
+	let parent = make_template(parent_id.clone(), vec![inherited_component]);
+
+	let child_id = TemplateID::from("child-template");
+	let mut child_config = TemplateConfig::default();
+	child_config.instance.from = serde_json::from_value(json!(["parent-template"]))?;
+	let child_template_config = child_config.clone();
+	let child = Template::from_data(
+		TemplateData {
+			id: child_id.clone(),
+			config: child_config,
+			components: Vec::new(),
+		},
+		PathBuf::new(),
+	);
+
+	let templates = HashMap::from([(parent_id.clone(), parent), (child_id.clone(), child)]);
+	let config: InstanceConfig = serde_json::from_value(json!({
+		"from": &*child_id,
+		"type": "client",
+		"version": "1.20.1",
+		"dir": instance_dir.to_string_lossy(),
+	}))?;
+	let instance = Instance::from_config(
+		InstanceID::from("inherited-instance"),
+		config,
+		&HashMap::from([
+			(parent_id, &TemplateConfig::default()),
+			(child_id.clone(), &child_template_config),
+		]),
+		&rt.paths,
+	)?;
+	let mut instance = instance;
+	let mut output = TestOutput(Vec::new());
+
+	apply_templates(
+		&mut instance,
+		&templates,
+		&PluginManager::new(&rt.paths),
+		&rt.paths,
+		&mut output,
+	)
+	.await?;
+
+	assert_file(
+		&instance.dir().unwrap().join("inherited.txt"),
+		"inherited contents",
+	)?;
+	let lock = instance.get_lockfile(&rt.paths)?;
+	assert_eq(
+		lock.get_components().len(),
+		1,
+		"lock records the inherited component",
+	)
+}
+
 pub async fn apply_with_existing_lock(rt: &TestRuntime) -> anyhow::Result<()> {
 	let mut fixture = make_fixture(rt).await?;
 	let mut output = TestOutput(Vec::new());
