@@ -191,6 +191,7 @@ impl Template {
 		component: &TemplateComponent,
 		subpath: Option<&str>,
 		new_contents: ComponentContents,
+		is_still_used: bool,
 		paths: &Paths,
 		plugins: &PluginManager,
 		o: &mut impl NitroOutput,
@@ -208,7 +209,7 @@ impl Template {
 			ComponentLocation::Storage,
 			&storage_dir,
 			new_contents,
-			true,
+			is_still_used,
 			paths,
 			plugins,
 			o,
@@ -221,6 +222,28 @@ impl Template {
 			.context("Failed to save template after editing component")?;
 
 		Ok(updated)
+	}
+
+	/// Checks if a component is used by any template
+	pub fn is_component_used(
+		component: &TemplateComponent,
+		templates: &HashMap<TemplateID, Template>,
+		ignored_template: Option<&TemplateID>,
+	) -> bool {
+		for template in templates.values() {
+			if ignored_template.is_some_and(|id| id == template.id()) {
+				continue;
+			}
+			if template
+				.data
+				.components
+				.iter()
+				.any(|x| x.fully_equal(component))
+			{
+				return true;
+			}
+		}
+		false
 	}
 }
 

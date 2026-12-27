@@ -261,6 +261,16 @@ impl InstanceLockfile {
 			.any(|x| x.fully_equal(component))
 	}
 
+	/// Checks if a component is used by the instance, including pretemplate components
+	pub fn uses_exact_component(&self, component: &TemplateComponent) -> bool {
+		self.has_exact_component(component)
+			|| self
+				.contents
+				.pretemplate_components
+				.iter()
+				.any(|x| x.fully_equal(component))
+	}
+
 	/// Updates a component in the lockfile, returning the previous component if it existed,
 	/// which should be removed before the new one is applied
 	pub fn update_component(&mut self, component: TemplateComponent) -> Option<TemplateComponent> {
