@@ -162,6 +162,7 @@ struct State {
 	task_tx: Sender<Task>,
 	results_rx: Receiver<ComponentResult>,
 	edit_results_rx: Receiver<EditResult>,
+	remove_confirmation: Option<EditTarget>,
 	formats: Vec<ComponentFormat>,
 	format_list_state: ListState,
 	component_list_state: ListState,
@@ -204,6 +205,7 @@ impl State {
 			task_tx,
 			results_rx,
 			edit_results_rx,
+			remove_confirmation: None,
 			formats,
 			format_list_state,
 			component_list_state,
@@ -380,6 +382,10 @@ impl State {
 		}
 	}
 
+	fn is_removable(&self) -> bool {
+		self.selected_remove_target().is_some()
+	}
+
 	fn edit_selected_component(&mut self) {
 		if !self.is_editable() || self.edit_target.is_some() || self.editor.is_some() {
 			return;
@@ -476,6 +482,69 @@ impl State {
 		let _ = self.task_tx.try_send(Task::GetContents(target));
 	}
 
+	fn prompt_remove_selected_component(&mut self) {
+		if self.remove_confirmation.is_some() || self.editor.is_some() {
+			return;
+		}
+		let Some(target) = self.selected_remove_target() else {
+			return;
+		};
+		self.remove_confirmation = Some(target);
+	}
+
+	fn selected_remove_target(&self) -> Option<EditTarget> {
+		let format = self.selected_format()?;
+		let index = self.component_list_state.selected()?;
+		match (&self.mode, &self.components) {
+			(BrowseMode::Instance { .. }, ComponentSet::Discovered(components)) => {
+				let component = components.get(index)?;
+				Some(EditTarget {
+					component: TemplateComponent {
+						path: component.info.path.clone(),
+						format: format.id.clone(),
+						plugin: format.plugin.clone(),
+						name: component.info.name.clone(),
+						merge_mode: Some(ComponentMergeMode::Replace),
+						hash: String::new(),
+					},
+					subpath: None,
+					name: String::new(),
+				})
+			}
+			(BrowseMode::Template { .. }, ComponentSet::Template(components)) => {
+				let (component, _) = components.get(index)?;
+				Some(EditTarget {
+					component: component.clone(),
+					subpath: None,
+					name: String::new(),
+				})
+			}
+			(BrowseMode::Template { components, .. }, ComponentSet::Explored(infos)) => {
+				let info = infos.get(index)?;
+				let root_index = self.component_selection_stack.first().copied()?;
+				let component = components
+					.iter()
+					.filter(|component| {
+						component.format == format.id && component.plugin == format.plugin
+					})
+					.nth(root_index)?;
+				Some(EditTarget {
+					component: component.clone(),
+					subpath: Some(info.path.clone()),
+					name: String::new(),
+				})
+			}
+			_ => None,
+		}
+	}
+
+	fn confirm_remove_selected_component(&mut self) {
+		let Some(target) = self.remove_confirmation.take() else {
+			return;
+		};
+		let _ = self.task_tx.try_send(Task::RemoveComponent(target));
+	}
+
 	fn handle_edit_result(&mut self, result: EditResult) {
 		match result {
 			EditResult::Contents { target, contents } => match contents {
@@ -515,6 +584,17 @@ impl State {
 				self.fetch_components();
 				self.edit_target = None;
 				self.editor = None;
+			}
+			EditResult::Removed(template_components) => {
+				if let (BrowseMode::Template { components, .. }, Some(template_components)) =
+					(&mut self.mode, template_components)
+				{
+					*components = Arc::from(template_components);
+				}
+				if let Some(key) = self.current_key() {
+					self.cache.remove(&key);
+				}
+				self.fetch_components();
 			}
 		}
 	}
@@ -649,7 +729,17 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 
 		if let Some(key) = get_key()? {
 			should_render = true;
-			if state.editor.is_some() {
+			if state.remove_confirmation.is_some() {
+				match key.code {
+					KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+						state.confirm_remove_selected_component()
+					}
+					KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+						state.remove_confirmation = None;
+					}
+					_ => {}
+				}
+			} else if state.editor.is_some() {
 				state.handle_editor_key(key);
 			} else {
 				match key.code {
@@ -685,6 +775,11 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 					KeyCode::Char('e') => {
 						if state.focus == Focus::Components {
 							state.edit_selected_component()
+						}
+					}
+					KeyCode::Char('r') => {
+						if state.focus == Focus::Components {
+							state.prompt_remove_selected_component()
 						}
 					}
 					KeyCode::Backspace => state.navigate_parent(),
@@ -794,6 +889,15 @@ fn render(frame: &mut Frame, state: &mut State) {
 
 	let hint = match state.focus {
 		Focus::Formats => "k/j for up/down; tab/enter to focus components; esc/q to quit",
+		Focus::Components if state.remove_confirmation.is_some() => {
+			"y/enter to confirm removal; n/esc to cancel"
+		}
+		Focus::Components if state.is_removable() && state.is_editable() => {
+			"k/j for up/down; enter/l to open; esc/h to return; e to edit; r to remove; tab for formats"
+		}
+		Focus::Components if state.is_removable() => {
+			"k/j for up/down; enter/l to open; esc/h to return; r to remove; tab for formats"
+		}
 		Focus::Components if state.is_editable() => {
 			"k/j for up/down; enter/l to open; esc/h to return; e to edit; tab for formats"
 		}
@@ -827,6 +931,30 @@ fn render(frame: &mut Frame, state: &mut State) {
 			),
 		}
 	}
+	if let Some(target) = &state.remove_confirmation {
+		render_remove_confirmation(frame, target);
+	}
+}
+
+fn render_remove_confirmation(frame: &mut Frame<'_>, target: &EditTarget) {
+	let area = frame.area();
+	let width = area.width.min(64);
+	let height = area.height.min(3);
+	let popup = Rect::new(
+		area.x + area.width.saturating_sub(width) / 2,
+		area.y + area.height.saturating_sub(height) / 2,
+		width,
+		height,
+	);
+	let path = target.subpath.as_ref().map_or_else(
+		|| target.component.path.clone(),
+		|subpath| format!("{}/{subpath}", target.component.path),
+	);
+	let block = Block::bordered().title("Confirm removal");
+	let inner = block.inner(popup);
+	frame.render_widget(Clear, popup);
+	frame.render_widget(block, popup);
+	frame.render_widget(Paragraph::new(format!("Remove {path}?")).centered(), inner);
 }
 
 fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: Rect, name: &str) {
@@ -983,6 +1111,7 @@ enum Task {
 		target: EditTarget,
 		edit: ComponentEdit,
 	},
+	RemoveComponent(EditTarget),
 }
 
 type ComponentResult = (ComponentPath, ComponentSet);
@@ -1000,6 +1129,7 @@ enum EditResult {
 		contents: ComponentContents,
 	},
 	Saved,
+	Removed(Option<Vec<TemplateComponent>>),
 }
 
 enum Editor {
@@ -1228,6 +1358,72 @@ async fn worker_thread(
 					let _ = state_tx.try_send(WorkerState::Success);
 				}
 			}
+			Task::RemoveComponent(target) => {
+				match remove(&target, &mut config, &mode, &paths).await {
+					Ok(template_components) => {
+						let _ = edit_results_tx.try_send(EditResult::Removed(template_components));
+						let _ = state_tx.try_send(WorkerState::Success);
+					}
+					Err(error) => {
+						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+					}
+				}
+			}
+		}
+	}
+}
+
+async fn remove(
+	target: &EditTarget,
+	config: &mut Config,
+	mode: &BrowseMode,
+	paths: &Paths,
+) -> anyhow::Result<Option<Vec<TemplateComponent>>> {
+	match mode {
+		BrowseMode::Instance {
+			instance_config,
+			instance_dir,
+		} => {
+			let storage_dir = paths.internal.join("components");
+			nitrolaunch::template::remove_component(
+				&target.component,
+				None,
+				instance_config,
+				&storage_dir,
+				instance_dir,
+				ComponentLocation::Instance,
+				paths,
+				&config.plugins,
+				&mut NoOp,
+			)
+			.await
+			.map(|()| None)
+		}
+		BrowseMode::Template { id, .. } => {
+			let id = TemplateID::from(id.clone());
+			let is_still_used =
+				Template::is_component_used(&target.component, &config.templates, Some(&id));
+			let template = config
+				.templates
+				.get_mut(&id)
+				.context("Template not found")?;
+			template.reload()?;
+			if let Some(subpath) = target.subpath.as_deref() {
+				template
+					.edit_component(
+						&target.component,
+						Some(subpath),
+						ComponentEdit::Remove,
+						is_still_used,
+						paths,
+						&config.plugins,
+						&mut NoOp,
+					)
+					.await?;
+			} else {
+				template.remove(&target.component)?;
+			}
+			Ok(Some(template.components().to_vec()))
 		}
 	}
 }

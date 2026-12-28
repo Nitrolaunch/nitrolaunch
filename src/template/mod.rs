@@ -15,6 +15,7 @@ use nitro_plugin::hook::hooks::{
 	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents, ComponentEdit,
 	DiscoverComponents, DiscoverComponentsArg, EditComponent, EditComponentArg,
 	GetComponentContents, GetComponentContentsArg, InspectComponents, InspectComponentsArg,
+	RemoveComponents, RemoveComponentsArg,
 };
 use nitro_shared::{
 	id::TemplateID,
@@ -180,9 +181,14 @@ impl Template {
 		self.data.components.push(filled_component);
 
 		self.save()
-			.context("Failed to save template after including component")?;
+			.context("Failed to save template after including component")
+	}
 
-		Ok(())
+	/// Removes a component from this template.
+	pub fn remove(&mut self, component: &TemplateComponent) -> anyhow::Result<()> {
+		self.data.components.retain(|x| !x.fully_equal(component));
+		self.save()
+			.context("Failed to save template after removing component")
 	}
 
 	/// Edits a stored component and saves the updated component reference to this template.
@@ -443,6 +449,57 @@ pub async fn edit_component(
 		nitro_instance::template::ComponentLocation::Storage => updated_component,
 		nitro_instance::template::ComponentLocation::Instance => None,
 	})
+}
+
+/// Removes a component from an instance or template storage
+pub async fn remove_component(
+	component: &TemplateComponent,
+	pretemplate_component: Option<&TemplateComponent>,
+	config: &InstanceConfig,
+	storage_dir: &Path,
+	dest_dir: &Path,
+	location: ComponentLocation,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<()> {
+	if let Some(plugin) = &component.plugin {
+		let arg = RemoveComponentsArg {
+			config: config.clone(),
+			components: vec![component.clone()],
+			pretemplate_components: pretemplate_component.cloned().into_iter().collect(),
+			target_dir: dest_dir.to_string_lossy().to_string(),
+			storage_dir: storage_dir.to_string_lossy().to_string(),
+			apply_mode: match location {
+				ComponentLocation::Instance => ComponentApplyMode::Restore,
+				ComponentLocation::Storage => ComponentApplyMode::TransferStorage,
+			},
+		};
+
+		let result = plugins
+			.call_hook_on_plugin(RemoveComponents, plugin, &arg, paths, o)
+			.await?
+			.with_context(|| format!("Plugin {plugin} does not support component removal"))?;
+		let result = result.result(o).await?;
+		if !result
+			.successful_components
+			.iter()
+			.any(|removed| removed == component)
+		{
+			bail!("Plugin {plugin} failed to remove component {component:?}");
+		}
+	} else {
+		builtin::remove_builtin_component(
+			component,
+			pretemplate_component,
+			storage_dir,
+			dest_dir,
+			location,
+		)
+		.await?;
+	}
+
+	Ok(())
 }
 
 /// Loads plugin and builtin component formats
