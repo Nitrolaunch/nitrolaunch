@@ -605,6 +605,61 @@ pub async fn edit_stored_json_component(rt: &TestRuntime) -> anyhow::Result<()> 
 	}
 }
 
+pub async fn remove_stored_json_component_subpath(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(
+		source.join("options.json"),
+		serde_json::to_vec_pretty(&json!({"settings": {"name": "remove", "keep": true}}))?,
+	)?;
+
+	let component = json_component("options.json:settings", ComponentMergeMode::Replace);
+	let original = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+		.await?
+		.unwrap();
+	let edited = edit_component(
+		&original,
+		Some("name"),
+		ComponentLocation::Storage,
+		&storage,
+		ComponentEdit::Remove,
+		true,
+	)
+	.await?
+	.unwrap();
+
+	assert(
+		edited.hash != original.hash,
+		"removing a stored JSON value updates the component hash",
+	)?;
+	match get_component_contents(&edited, None, ComponentLocation::Storage, &storage).await? {
+		ComponentContents::Explore(children) => {
+			assert_eq(children.len(), 1, "one JSON property remains")?;
+			assert_eq(
+				children[0].path.as_str(),
+				"keep",
+				"the other property is kept",
+			)?;
+		}
+		_ => anyhow::bail!("Expected the edited JSON object to remain explorable"),
+	}
+	match get_component_contents(
+		&original,
+		Some("name"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Control { value, .. } => {
+			assert_eq(value, json!("remove"), "shared original JSON value remains")
+		}
+		_ => anyhow::bail!("Expected the original stored JSON value to remain a control"),
+	}
+}
+
 pub async fn edit_stored_json_component_removes_unused_old_hash(
 	rt: &TestRuntime,
 ) -> anyhow::Result<()> {

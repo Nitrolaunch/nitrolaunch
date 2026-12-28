@@ -762,6 +762,66 @@ pub async fn edit_stored_file_component(rt: &TestRuntime) -> anyhow::Result<()> 
 	)
 }
 
+pub async fn remove_stored_file_component_subpath(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	let directory = source.join("settings/nested");
+	std::fs::create_dir_all(&directory)?;
+	std::fs::write(directory.join("keep.txt"), "keep")?;
+	std::fs::write(directory.join("remove.txt"), "remove")?;
+
+	let component = make_component("settings", ComponentMergeMode::Replace, "");
+	let original = apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+		.await?
+		.unwrap();
+	let edited = edit_component(
+		&original,
+		Some("nested/remove.txt"),
+		ComponentLocation::Storage,
+		&storage,
+		ComponentEdit::Remove,
+		true,
+	)
+	.await?
+	.unwrap();
+
+	assert(
+		edited.hash != original.hash,
+		"removing a stored file updates the component hash",
+	)?;
+	match get_component_contents(
+		&edited,
+		Some("nested"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Explore(children) => {
+			assert_eq(children.len(), 1, "one file remains in the directory")?;
+			assert_eq(
+				children[0].path.as_str(),
+				"nested/keep.txt",
+				"the remaining file is kept",
+			)?;
+		}
+		_ => anyhow::bail!("Expected the edited directory to remain explorable"),
+	}
+	match get_component_contents(
+		&original,
+		Some("nested/remove.txt"),
+		ComponentLocation::Storage,
+		&storage,
+	)
+	.await?
+	{
+		ComponentContents::Text(contents) => {
+			assert_eq(contents.as_str(), "remove", "shared original file remains")
+		}
+		_ => anyhow::bail!("Expected the original stored file to remain text"),
+	}
+}
+
 pub async fn edit_stored_file_component_removes_unused_old_hash(
 	rt: &TestRuntime,
 ) -> anyhow::Result<()> {

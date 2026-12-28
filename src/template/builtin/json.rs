@@ -11,8 +11,9 @@ use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
 	apply_json_at_path, component_contents, discover_structured_components, empty_json_for_path,
-	grab_json, load_structured_data, parse_structured_path, remove_structured_data,
-	remove_structured_data_at_path, store_structured_data, transfer_structured_data,
+	grab_json, load_structured_data, parse_structured_path, remove_json_at_path,
+	remove_structured_data, remove_structured_data_at_path, store_structured_data,
+	transfer_structured_data,
 };
 
 const SKIPPED_HASH: &str = "SKIPPED";
@@ -236,8 +237,10 @@ pub fn edit_component(
 	edit: ComponentEdit,
 	is_still_used: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
-	let ComponentEdit::Control(value) = edit else {
-		bail!("JSON components can only be edited with control edits");
+	let value = match edit {
+		ComponentEdit::Control(value) => Some(value),
+		ComponentEdit::Remove => None,
+		ComponentEdit::Text(_) => bail!("JSON components can only be edited with control edits"),
 	};
 
 	match location {
@@ -251,7 +254,11 @@ pub fn edit_component(
 					component.path
 				);
 			}
-			apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
+			if let Some(value) = value {
+				apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
+			} else {
+				remove_json_at_path(&mut data, &path);
+			}
 			let hash = store_structured_data(&data, src_dir)?;
 			let mut updated = component.clone();
 			updated.set_hash_hex(&hash);
@@ -279,9 +286,11 @@ pub fn edit_component(
 					file
 				);
 			}
-			apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
-			json_to_file_pretty(&file, &data)
-				.with_context(|| format!("Failed to write JSON to {:?}", file))?;
+			if let Some(value) = value {
+				apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
+				json_to_file_pretty(&file, &data)
+					.with_context(|| format!("Failed to write JSON to {:?}", file))?;
+			}
 			Ok(None)
 		}
 	}
