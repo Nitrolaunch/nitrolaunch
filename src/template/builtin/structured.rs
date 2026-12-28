@@ -137,16 +137,10 @@ pub fn remove_structured_data_at_path(
 			if grab_json(dest_data, json_path) != Some(template_data) {
 				return Ok(false);
 			}
-			match pretemplate_data {
-				Some(previous) => {
-					apply_json_at_path(
-						previous,
-						dest_data,
-						json_path,
-						ComponentMergeMode::Replace,
-					)?;
-				}
-				None => remove_json_at_path(dest_data, json_path),
+			if let Some(previous) = pretemplate_data {
+				apply_json_at_path(previous, dest_data, json_path, ComponentMergeMode::Replace)?;
+			} else {
+				remove_json_at_path(dest_data, json_path);
 			}
 			Ok(true)
 		}

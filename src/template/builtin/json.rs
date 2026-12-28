@@ -144,7 +144,6 @@ pub async fn remove(
 
 	let (_, raw_json_path) = component.path_parts();
 	let json_path = parse_structured_path(raw_json_path)?;
-	let component_data = load_structured_data(&component.hash, storage_dir)?;
 	let pretemplate_data = pretemplate_component
 		.map(|component| load_structured_data(&component.hash, storage_dir))
 		.transpose()?;
@@ -153,6 +152,18 @@ pub async fn remove(
 		.unwrap_or(ComponentMergeMode::MergeUnder);
 	let mut dest_data: serde_json::Value = json_from_file(&dest)
 		.with_context(|| format!("Failed to read JSON component from {:?}", dest))?;
+	let component_data = if !component.hash.is_empty() {
+		load_structured_data(&component.hash, storage_dir)?
+	} else {
+		grab_json(&dest_data, &json_path)
+			.with_context(|| {
+				format!(
+					"JSON component path {:?} was not found in {:?}",
+					raw_json_path, dest
+				)
+			})?
+			.clone()
+	};
 	let changed = remove_structured_data_at_path(
 		&component_data,
 		pretemplate_data.as_ref(),

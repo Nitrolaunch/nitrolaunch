@@ -302,15 +302,19 @@ pub async fn remove(
 			} else {
 				match merge_mode {
 					ComponentMergeMode::Skip | ComponentMergeMode::MergeUnder => {
-						let Some(pretemplate_component) = pretemplate_component else {
+						if let Some(pretemplate_component) = pretemplate_component {
+							if pretemplate_component.hash == SKIPPED_HASH {
+								// The existing component must be the template one since there wasn't one before
+								let _ = tokio::fs::remove_file(&dest).await; // Might need a logic check on this since we don't save the pretemplate component for skip mode above
+							}
+						} else if component.hash.is_empty() {
+							// User-specified remove
+							let _ = tokio::fs::remove_file(&dest).await;
+						} else {
 							bail!(
 								"Pretemplate component is missing, not removing to prevent data loss"
 							);
 						};
-						if pretemplate_component.hash == SKIPPED_HASH {
-							// The existing component must be the template one since there wasn't one before
-							let _ = tokio::fs::remove_file(&dest).await; // Might need a logic check on this since we don't save the pretemplate component for skip mode above
-						}
 					}
 					ComponentMergeMode::MergeOver | ComponentMergeMode::Replace => {
 						// Only restore the original component if the user hasn't modified the file from the template replacement (there may be data loss otherwise)
@@ -363,13 +367,17 @@ async fn remove_directory(
 
 	match merge_mode {
 		ComponentMergeMode::Skip => {
-			let Some(pretemplate_component) = pretemplate_component else {
+			if let Some(pretemplate_component) = pretemplate_component {
+				if pretemplate_component.hash == SKIPPED_HASH {
+					tokio::fs::remove_dir_all(dest).await.with_context(|| {
+						format!("Failed to remove skipped directory at {:?}", dest)
+					})?;
+				}
+			} else if component.hash.is_empty() {
+				// User-specified remove
+				tokio::fs::remove_dir_all(dest).await?;
+			} else {
 				bail!("Pretemplate component is missing, not removing to prevent data loss");
-			};
-			if pretemplate_component.hash == SKIPPED_HASH {
-				tokio::fs::remove_dir_all(dest)
-					.await
-					.with_context(|| format!("Failed to remove skipped directory at {:?}", dest))?;
 			}
 		}
 		ComponentMergeMode::Replace => {
