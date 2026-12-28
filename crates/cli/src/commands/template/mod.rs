@@ -393,6 +393,15 @@ pub async fn include(data: &mut CmdData<'_>, args: Vec<String>) -> anyhow::Resul
 	for (format, path) in args.paths {
 		let format = get_format(&format, &formats)
 			.with_context(|| format!("Unknown component format: {format}"))?;
+		if let Some(merge_mode) = args.merge_mode {
+			if !format.merge_modes.contains_key(&merge_mode) {
+				bail!(
+					"Format {} does not support merge mode {:?}",
+					format.id,
+					merge_mode
+				);
+			}
+		}
 
 		let component = TemplateComponent {
 			path: path.clone(),
