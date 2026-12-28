@@ -10,7 +10,10 @@ use nitrolaunch::{
 		DiscoveredComponent, TemplateComponent,
 	},
 	io::paths::Paths,
-	plugin_crate::{control::Control, hook::hooks::ComponentContents},
+	plugin_crate::{
+		control::Control,
+		hook::hooks::{ComponentContents, ComponentEdit},
+	},
 	shared::{id::TemplateID, output::NoOp},
 	template::{Template, edit_component, get_component_contents, load_formats},
 };
@@ -521,15 +524,14 @@ impl State {
 			Some(Editor::Control(editor)) => match editor.handle_key(key) {
 				ControlEditorEvent::Pending => EditorAction::Pending,
 				ControlEditorEvent::Cancel => EditorAction::Cancel,
-				ControlEditorEvent::Save(value) => EditorAction::Save(ComponentContents::Control {
-					schema: editor.control.schema.clone(),
-					value,
-				}),
+				ControlEditorEvent::Save(value) => {
+					EditorAction::Save(ComponentEdit::Control(value))
+				}
 			},
 			Some(Editor::Text(editor)) => match key.code {
 				KeyCode::Esc => EditorAction::Cancel,
 				KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-					EditorAction::Save(ComponentContents::Text(editor.lines().join("\n")))
+					EditorAction::Save(ComponentEdit::Text(editor.lines().join("\n")))
 				}
 				_ => {
 					editor.input(key);
@@ -545,14 +547,14 @@ impl State {
 				self.editor = None;
 				self.edit_target = None;
 			}
-			EditorAction::Save(contents) => {
+			EditorAction::Save(edit) => {
 				let Some(target) = &self.edit_target else {
 					return;
 				};
 				self.editor = None;
 				let _ = self.task_tx.try_send(Task::EditContents {
 					target: target.clone(),
-					contents,
+					edit,
 				});
 			}
 		}
@@ -979,7 +981,7 @@ enum Task {
 	GetContents(EditTarget),
 	EditContents {
 		target: EditTarget,
-		contents: ComponentContents,
+		edit: ComponentEdit,
 	},
 }
 
@@ -1008,7 +1010,7 @@ enum Editor {
 enum EditorAction {
 	Pending,
 	Cancel,
-	Save(ComponentContents),
+	Save(ComponentEdit),
 }
 
 #[derive(PartialEq)]
@@ -1175,7 +1177,7 @@ async fn worker_thread(
 					}
 				}
 			}
-			Task::EditContents { target, contents } => {
+			Task::EditContents { target, edit } => {
 				let result = match &mode {
 					BrowseMode::Instance { instance_dir, .. } => {
 						edit_component(
@@ -1183,7 +1185,7 @@ async fn worker_thread(
 							target.subpath.as_deref(),
 							ComponentLocation::Instance,
 							instance_dir,
-							contents,
+							edit,
 							false,
 							&paths,
 							&config.plugins,
@@ -1206,7 +1208,7 @@ async fn worker_thread(
 									.edit_component(
 										&target.component,
 										target.subpath.as_deref(),
-										contents,
+										edit,
 										is_still_used,
 										&paths,
 										&config.plugins,

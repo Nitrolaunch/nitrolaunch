@@ -12,7 +12,7 @@ use nitro_instance::template::{
 	TemplateComponent, TemplateData,
 };
 use nitro_plugin::hook::hooks::{
-	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents,
+	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents, ComponentEdit,
 	DiscoverComponents, DiscoverComponentsArg, EditComponent, EditComponentArg,
 	GetComponentContents, GetComponentContentsArg, InspectComponents, InspectComponentsArg,
 };
@@ -190,7 +190,7 @@ impl Template {
 		&mut self,
 		component: &TemplateComponent,
 		subpath: Option<&str>,
-		new_contents: ComponentContents,
+		edit: ComponentEdit,
 		is_still_used: bool,
 		paths: &Paths,
 		plugins: &PluginManager,
@@ -208,7 +208,7 @@ impl Template {
 			subpath,
 			ComponentLocation::Storage,
 			&storage_dir,
-			new_contents,
+			edit,
 			is_still_used,
 			paths,
 			plugins,
@@ -414,7 +414,7 @@ pub async fn edit_component(
 	subpath: Option<&str>,
 	location: nitro_instance::template::ComponentLocation,
 	src_dir: &Path,
-	new_contents: ComponentContents,
+	edit: ComponentEdit,
 	is_still_used: bool,
 	paths: &Paths,
 	plugins: &PluginManager,
@@ -426,7 +426,7 @@ pub async fn edit_component(
 			subpath: subpath.map(str::to_owned),
 			location,
 			src_dir: src_dir.to_string_lossy().to_string(),
-			new_contents,
+			edit,
 			is_still_used,
 		};
 
@@ -436,15 +436,7 @@ pub async fn edit_component(
 			.with_context(|| format!("Plugin {plugin} does not support component editing"))?;
 		result.result(o).await?
 	} else {
-		builtin::edit_component(
-			component,
-			subpath,
-			location,
-			src_dir,
-			&new_contents,
-			is_still_used,
-		)
-		.await?
+		builtin::edit_component(component, subpath, location, src_dir, edit, is_still_used).await?
 	};
 
 	Ok(match location {

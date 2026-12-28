@@ -5,7 +5,7 @@ use nitro_instance::template::{
 	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentInfo, ComponentLocation,
 	DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::ComponentContents;
+use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 
 mod file;
 mod json;
@@ -70,30 +70,15 @@ pub async fn edit_component(
 	subpath: Option<&str>,
 	location: ComponentLocation,
 	src_dir: &Path,
-	new_contents: &ComponentContents,
+	edit: ComponentEdit,
 	is_still_used: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
 	debug_assert_eq!(component.plugin, None);
 
 	if component.format == BUILTIN_FILE_FORMAT.id {
-		file::edit_component(
-			component,
-			subpath,
-			location,
-			src_dir,
-			new_contents,
-			is_still_used,
-		)
-		.await
+		file::edit_component(component, subpath, location, src_dir, edit, is_still_used).await
 	} else if component.format == BUILTIN_JSON_FORMAT.id {
-		json::edit_component(
-			component,
-			subpath,
-			location,
-			src_dir,
-			new_contents,
-			is_still_used,
-		)
+		json::edit_component(component, subpath, location, src_dir, edit, is_still_used)
 	} else {
 		bail!("Unknown builtin component format: {}", component.format);
 	}

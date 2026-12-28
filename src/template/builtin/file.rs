@@ -11,7 +11,7 @@ use nitro_instance::template::{
 	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
 	DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::ComponentContents;
+use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 use nitro_shared::{NitroIcon, io::check_path, java_args::MemoryNum};
 use tar::Archive;
 
@@ -645,11 +645,11 @@ pub async fn edit_component(
 	subpath: Option<&str>,
 	location: ComponentLocation,
 	src_dir: &Path,
-	new_contents: &ComponentContents,
+	edit: ComponentEdit,
 	is_still_used: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
-	let ComponentContents::Text(contents) = new_contents else {
-		bail!("File components can only be edited as text");
+	let ComponentEdit::Text(contents) = edit else {
+		bail!("File components can only be edited with text edits");
 	};
 
 	match location {
@@ -664,7 +664,7 @@ pub async fn edit_component(
 			if !path.is_file() {
 				bail!("File component is not a regular file: {:?}", path);
 			}
-			std::fs::write(&path, contents)
+			std::fs::write(&path, &contents)
 				.with_context(|| format!("Failed to write text component at {:?}", path))?;
 			Ok(None)
 		}

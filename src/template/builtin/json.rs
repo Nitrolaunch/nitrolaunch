@@ -6,7 +6,7 @@ use nitro_instance::template::{
 	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
 	DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::ComponentContents;
+use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{
@@ -222,11 +222,11 @@ pub fn edit_component(
 	subpath: Option<&str>,
 	location: ComponentLocation,
 	src_dir: &Path,
-	new_contents: &ComponentContents,
+	edit: ComponentEdit,
 	is_still_used: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
-	let ComponentContents::Control { value, .. } = new_contents else {
-		bail!("JSON components can only be edited with a control value");
+	let ComponentEdit::Control(value) = edit else {
+		bail!("JSON components can only be edited with control edits");
 	};
 
 	match location {
@@ -240,7 +240,7 @@ pub fn edit_component(
 					component.path
 				);
 			}
-			apply_json_at_path(value, &mut data, &path, ComponentMergeMode::Replace)?;
+			apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
 			let hash = store_structured_data(&data, src_dir)?;
 			let mut updated = component.clone();
 			updated.set_hash_hex(&hash);
@@ -268,7 +268,7 @@ pub fn edit_component(
 					file
 				);
 			}
-			apply_json_at_path(value, &mut data, &path, ComponentMergeMode::Replace)?;
+			apply_json_at_path(&value, &mut data, &path, ComponentMergeMode::Replace)?;
 			json_to_file_pretty(&file, &data)
 				.with_context(|| format!("Failed to write JSON to {:?}", file))?;
 			Ok(None)

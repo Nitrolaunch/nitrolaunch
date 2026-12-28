@@ -1652,9 +1652,21 @@ pub struct EditComponentArg {
 	pub location: ComponentLocation,
 	/// The directory to edit the component from, either the blob storage directory or instance directory
 	pub src_dir: String,
-	/// New value for the component
-	pub new_contents: ComponentContents,
+	/// Edit made to the component
+	pub edit: ComponentEdit,
 	/// Whether the component data with this hash is used in other templates.
 	/// If this is false, the old data before editing can be removed from storage.
 	pub is_still_used: bool,
+}
+
+/// An edit made to a component, potentially at a subpath
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComponentEdit {
+	/// The component at this subpath was edited with new control contents
+	Control(serde_json::Value),
+	/// The component at this subpath was edited with new text contents
+	Text(String),
+	/// The component had this subpath removed
+	Remove,
 }
