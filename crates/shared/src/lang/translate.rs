@@ -119,6 +119,8 @@ define_translations! {
 	NoTransferFormats, "When no instance transfer formats are available", "No transfer formats available. Try installing some plugins.";
 	NoInstancesToMigrate, "When no instances are available for migration", "Launcher was not found or no instances were available for migration.";
 	WrongNitroVersion, "When the current version of Nitrolaunch files are newer than the program", "Nitrolaunch files are version %current, but you are running version %new. Please update to version %current.";
+	StartUpdatingTemplates, "When starting to update templates on an instance", "Updating shared content from templates";
+	FinishUpdatingTemplates, "When finishing updating templates on an instance", "Shared content updated";
 }
 
 /// Replaces placeholders in a translated key

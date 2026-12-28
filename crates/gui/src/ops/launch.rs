@@ -85,6 +85,7 @@ impl MutationCapability for LaunchInstance {
 			let mut ctx = InstanceUpdateContext {
 				packages: &config.packages,
 				accounts: &mut config.accounts,
+				templates: &config.templates,
 				plugins: &config.plugins,
 				prefs: &config.prefs,
 				paths: &back_state.paths,

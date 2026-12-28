@@ -7,11 +7,15 @@ pub mod packages;
 /// Basic setup of an instance, creating and downloading core game files
 pub mod setup;
 
+use std::collections::HashMap;
+
 use crate::config::preferences::ConfigPreferences;
 use crate::instance::update::modpack::ModpackInstallResult;
 #[cfg(not(feature = "disable_instance_update_packages"))]
 use crate::pkg::eval::EvalConstants;
 use crate::plugin::PluginManager;
+use crate::template::Template;
+use crate::template::apply::apply_templates;
 use nitro_core::NitroCore;
 use nitro_core::account::AccountManager;
 use nitro_pkg::{PkgRequest, PkgRequestSource};
@@ -19,7 +23,8 @@ use nitro_plugin::hook::hooks::{
 	AfterPackagesInstalled, AfterPackagesInstalledArg, ReplaceInstanceUpdate,
 	ReplaceInstanceUpdateArg,
 };
-use nitro_shared::{UpdateDepth, translate};
+use nitro_shared::id::TemplateID;
+use nitro_shared::{UpdateDepth, UpdateFacets, translate};
 #[cfg(not(feature = "disable_instance_update_packages"))]
 use packages::print_package_support_messages;
 use packages::update_instance_packages;
@@ -42,6 +47,8 @@ pub struct InstanceUpdateContext<'a, O: NitroOutput> {
 	pub packages: &'a PkgRegistry,
 	/// The accounts
 	pub accounts: &'a mut AccountManager,
+	/// The templates
+	pub templates: &'a HashMap<TemplateID, Template>,
 	/// The plugins
 	pub plugins: &'a PluginManager,
 	/// The preferences
@@ -83,9 +90,10 @@ impl Instance {
 					inst_dir: self.dir.as_ref().map(|x| x.to_string_lossy().to_string()),
 					config: self.config.clone(),
 					update_depth: depth,
-					update_instance: facets.instance,
-					update_packages: will_update_packages,
-					update_modpack: facets.modpack,
+					facets: UpdateFacets {
+						packages: will_update_packages,
+						..facets
+					},
 				};
 				let result = ctx
 					.plugins
@@ -139,6 +147,25 @@ impl Instance {
 		}
 
 		ctx.output.end_section();
+
+		// Templates
+		if facets.templates && depth >= UpdateDepth::Full {
+			ctx.output.start_process();
+			ctx.output.display(MessageContents::StartProcess(translate!(
+				ctx.output,
+				StartUpdatingTemplates
+			)));
+
+			apply_templates(self, &ctx.templates, ctx.plugins, ctx.paths, ctx.output)
+				.await
+				.context("Failed to apply content from templates")?;
+
+			ctx.output.display(MessageContents::Success(translate!(
+				ctx.output,
+				FinishUpdatingTemplates
+			)));
+			ctx.output.end_process();
+		}
 
 		// Modpack
 		let modpack_result = if facets.modpack && depth >= UpdateDepth::Full {
@@ -212,69 +239,5 @@ impl Instance {
 		let _ = ctx.lock.finish(ctx.paths);
 
 		Ok(())
-	}
-}
-
-/// Parts of an instance to update
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub struct UpdateFacets {
-	/// Whether to update instance files
-	pub instance: bool,
-	/// Whether to update packages
-	pub packages: bool,
-	/// Whether to update the modpack
-	pub modpack: bool,
-}
-
-impl UpdateFacets {
-	/// Facets with all facets enabled
-	pub fn all() -> Self {
-		Self {
-			instance: true,
-			packages: true,
-			modpack: true,
-		}
-	}
-
-	/// Only update packages
-	pub fn packages() -> Self {
-		Self {
-			instance: false,
-			packages: true,
-			modpack: false,
-		}
-	}
-
-	/// Only update content
-	pub fn content() -> Self {
-		Self {
-			instance: false,
-			packages: true,
-			modpack: true,
-		}
-	}
-
-	/// Only update the modpack
-	pub fn modpack() -> Self {
-		Self {
-			instance: false,
-			packages: false,
-			modpack: true,
-		}
-	}
-
-	/// Creates facets from flags, i.e. if any of the flags are true, turns off instance updating. If all of the flags are false, sets all of them to true
-	pub fn from_flags(packages: bool, modpack: bool) -> Self {
-		let all_false = !packages && !modpack;
-		let any_true = packages || modpack;
-
-		let packages = if all_false { true } else { packages };
-		let modpack = if all_false { true } else { modpack };
-
-		Self {
-			instance: !any_true,
-			packages,
-			modpack,
-		}
 	}
 }

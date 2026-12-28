@@ -397,3 +397,81 @@ pub enum UpdateDepth {
 	/// Force redownloading all files
 	Force,
 }
+
+/// Parts of an instance to update
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash)]
+pub struct UpdateFacets {
+	/// Whether to update instance files
+	pub instance: bool,
+	/// Whether to update templates
+	pub templates: bool,
+	/// Whether to update packages
+	pub packages: bool,
+	/// Whether to update the modpack
+	pub modpack: bool,
+}
+
+impl UpdateFacets {
+	/// Facets with all facets enabled
+	pub fn all() -> Self {
+		Self {
+			instance: true,
+			templates: true,
+			packages: true,
+			modpack: true,
+		}
+	}
+
+	/// Only update packages
+	pub fn packages() -> Self {
+		Self {
+			instance: false,
+			templates: false,
+			packages: true,
+			modpack: false,
+		}
+	}
+
+	/// Only update content
+	pub fn content() -> Self {
+		Self {
+			instance: false,
+			templates: false,
+			packages: true,
+			modpack: true,
+		}
+	}
+
+	/// Only update the modpack
+	pub fn modpack() -> Self {
+		Self {
+			instance: false,
+			templates: false,
+			packages: false,
+			modpack: true,
+		}
+	}
+
+	/// Creates facets from flags, i.e. if any of the flags are true, turns off instance updating. If all of the flags are false, sets all of them to true
+	pub fn from_flags(templates: bool, packages: bool, modpack: bool) -> Self {
+		let all_false = !templates && !packages && !modpack;
+		let any_true = templates || packages || modpack;
+
+		let template = if all_false { true } else { templates };
+		let packages = if all_false { true } else { packages };
+		let modpack = if all_false { true } else { modpack };
+
+		Self {
+			instance: !any_true,
+			templates: template,
+			packages,
+			modpack,
+		}
+	}
+}
+
+impl Default for UpdateFacets {
+	fn default() -> Self {
+		Self::all()
+	}
+}
