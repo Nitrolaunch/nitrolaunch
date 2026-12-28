@@ -5,7 +5,7 @@ use nitrolaunch::{
 	instance_crate::template::{
 		ComponentApplyMode, ComponentLocation, ComponentMergeMode, TemplateComponent,
 	},
-	plugin_crate::{control::ControlSchema, hook::hooks::ComponentContents},
+	plugin_crate::hook::hooks::{ComponentContents, ComponentEdit},
 	shared::id::TemplateID,
 	template::Template,
 	template::builtin::{
@@ -505,10 +505,7 @@ pub async fn edit_instance_json_component(rt: &TestRuntime) -> anyhow::Result<()
 		None,
 		ComponentLocation::Instance,
 		&instance,
-		&ComponentContents::Control {
-			schema: ControlSchema::String { lowercase: false },
-			value: json!("after"),
-		},
+		ComponentEdit::Control(json!("after")),
 		false,
 	)
 	.await?;
@@ -561,10 +558,7 @@ pub async fn edit_stored_json_component(rt: &TestRuntime) -> anyhow::Result<()> 
 		Some("name"),
 		ComponentLocation::Storage,
 		&storage,
-		&ComponentContents::Control {
-			schema: ControlSchema::String { lowercase: false },
-			value: json!("after"),
-		},
+		ComponentEdit::Control(json!("after")),
 		false,
 	)
 	.await?
@@ -626,10 +620,7 @@ pub async fn edit_stored_json_component_removes_unused_old_hash(
 		Some("name"),
 		ComponentLocation::Storage,
 		&storage,
-		&ComponentContents::Control {
-			schema: ControlSchema::String { lowercase: false },
-			value: json!("after"),
-		},
+		ComponentEdit::Control(json!("after")),
 		is_still_used,
 	)
 	.await?

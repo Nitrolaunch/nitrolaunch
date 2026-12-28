@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use nitrolaunch::{
 	instance_crate::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode},
-	plugin_crate::hook::hooks::ComponentContents,
+	plugin_crate::hook::hooks::{ComponentContents, ComponentEdit},
 	shared::id::TemplateID,
 	template::Template,
 	template::builtin::{
@@ -633,7 +633,7 @@ pub async fn edit_instance_file_component(rt: &TestRuntime) -> anyhow::Result<()
 		None,
 		ComponentLocation::Instance,
 		&instance,
-		&ComponentContents::Text("after".into()),
+		ComponentEdit::Text("after".into()),
 		false,
 	)
 	.await?;
@@ -690,7 +690,7 @@ pub async fn edit_stored_file_component(rt: &TestRuntime) -> anyhow::Result<()> 
 		Some("nested/config.txt"),
 		ComponentLocation::Storage,
 		&storage,
-		&ComponentContents::Text("after".into()),
+		ComponentEdit::Text("after".into()),
 		true,
 	)
 	.await?
@@ -778,7 +778,7 @@ pub async fn edit_stored_file_component_removes_unused_old_hash(
 		None,
 		ComponentLocation::Storage,
 		&storage,
-		&ComponentContents::Text("after".into()),
+		ComponentEdit::Text("after".into()),
 		is_still_used,
 	)
 	.await?
