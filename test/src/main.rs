@@ -41,6 +41,7 @@ async fn main() -> ExitCode {
 	run_test!(template::apply_updates_component_merge_mode);
 	run_test!(template::file_merge_under_existing);
 	run_test!(template::file_merge_under_missing);
+	run_test!(template::file_remove_empty_hash);
 	run_test!(template::file_merge_over_existing);
 	run_test!(template::file_merge_over_missing);
 	run_test!(template::file_replace_existing);
@@ -49,6 +50,7 @@ async fn main() -> ExitCode {
 	run_test!(template::file_skip_missing);
 	run_test!(template::json_merge_under_existing);
 	run_test!(template::json_merge_under_missing);
+	run_test!(template::json_remove_empty_hash);
 	run_test!(template::json_merge_over_existing);
 	run_test!(template::json_merge_over_missing);
 	run_test!(template::json_replace_existing);

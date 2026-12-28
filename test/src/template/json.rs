@@ -151,6 +151,28 @@ pub async fn json_merge_under_missing(rt: &TestRuntime) -> anyhow::Result<()> {
 	assert_file_not_exists(&target.join("options.json"))
 }
 
+pub async fn json_remove_empty_hash(rt: &TestRuntime) -> anyhow::Result<()> {
+	let target = rt.paths.data.join("target");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(&target)?;
+	std::fs::create_dir_all(&storage)?;
+	std::fs::write(
+		target.join("options.json"),
+		serde_json::to_vec_pretty(&json!({"settings": {"enabled": true}}))?,
+	)?;
+
+	let component = json_component("options.json:", ComponentMergeMode::MergeUnder);
+	remove_builtin_component(
+		&component,
+		None,
+		&storage,
+		&target,
+		ComponentLocation::Instance,
+	)
+	.await?;
+	assert_file_not_exists(&target.join("options.json"))
+}
+
 pub async fn json_merge_over_existing(rt: &TestRuntime) -> anyhow::Result<()> {
 	let (target, storage, component) = prepare_component(
 		rt,
