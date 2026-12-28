@@ -187,7 +187,7 @@ fn grab_json_mut<'a>(
 	}
 }
 
-fn remove_json_at_path(data: &mut serde_json::Value, path: &[PathPart]) {
+pub fn remove_json_at_path(data: &mut serde_json::Value, path: &[PathPart]) {
 	let Some((part, remaining_parts)) = path.split_first() else {
 		*data = serde_json::Value::Null;
 		return;

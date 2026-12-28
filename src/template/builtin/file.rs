@@ -656,8 +656,10 @@ pub async fn edit_component(
 	edit: ComponentEdit,
 	is_still_used: bool,
 ) -> anyhow::Result<Option<TemplateComponent>> {
-	let ComponentEdit::Text(contents) = edit else {
-		bail!("File components can only be edited with text edits");
+	let contents = match edit {
+		ComponentEdit::Text(contents) => Some(contents),
+		ComponentEdit::Remove => None,
+		ComponentEdit::Control(_) => bail!("File components can only be edited with text edits"),
 	};
 
 	match location {
@@ -672,8 +674,10 @@ pub async fn edit_component(
 			if !path.is_file() {
 				bail!("File component is not a regular file: {:?}", path);
 			}
-			std::fs::write(&path, &contents)
-				.with_context(|| format!("Failed to write text component at {:?}", path))?;
+			if let Some(contents) = contents {
+				std::fs::write(&path, &contents)
+					.with_context(|| format!("Failed to write text component at {:?}", path))?;
+			}
 			Ok(None)
 		}
 		ComponentLocation::Storage => {
@@ -685,10 +689,19 @@ pub async fn edit_component(
 					bail!("A stored directory must be explored to edit one of its files");
 				}
 				let mut index = index_directory_archive(&old_path, true)?;
-				let stored_contents = index.files.get_mut(&subpath).with_context(|| {
-					format!("Stored component subpath is not a file: {:?}", subpath)
-				})?;
-				*stored_contents = contents.as_bytes().to_vec();
+				if let Some(contents) = contents {
+					let stored_contents = index.files.get_mut(&subpath).with_context(|| {
+						format!("Stored component subpath is not a file: {:?}", subpath)
+					})?;
+					*stored_contents = contents.as_bytes().to_vec();
+				} else {
+					if !index.files.contains_key(&subpath) && !index.directories.contains(&subpath)
+					{
+						bail!("Stored component subpath does not exist: {:?}", subpath);
+					}
+					index.files.retain(|path, _| !path.starts_with(&subpath));
+					index.directories.retain(|path| !path.starts_with(&subpath));
+				}
 				let hash = hash_directory_index(&index)?;
 				updated.set_hash_hex(&hash);
 				store_directory(&index, &updated, src_dir)?;
@@ -696,6 +709,7 @@ pub async fn edit_component(
 				if !subpath.as_os_str().is_empty() {
 					bail!("Subpaths cannot be used with stored file components");
 				}
+				let contents = contents.context("Cannot remove a stored file component")?;
 				let hash = *blake3::hash(contents.as_bytes()).as_bytes();
 				updated.set_hash_hex(&hash);
 				store_file_contents(&updated, src_dir, contents.as_bytes())?;
