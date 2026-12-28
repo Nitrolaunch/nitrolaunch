@@ -11,7 +11,6 @@ use nitro_instance::template::{
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
 use nitro_pkg::{PackageContentType, PackageSearchResults, RecommendedPackage, RequiredPackage};
-use nitro_shared::UpdateDepth;
 use nitro_shared::id::{InstanceID, TemplateID};
 use nitro_shared::lang::translate::LanguageMap;
 use nitro_shared::loaders::Loader;
@@ -21,6 +20,7 @@ use nitro_shared::minecraft::{Cape, MinecraftUserProfile, Skin};
 use nitro_shared::pkg::{PackageID, PackageQueryDepth, PackageSearchParameters};
 use nitro_shared::versions::VersionPattern;
 use nitro_shared::{Side, versions::VersionInfo};
+use nitro_shared::{UpdateDepth, UpdateFacets};
 use serde::{Deserialize, Serialize};
 
 use crate::control::{Control, ControlSchema};
@@ -1331,12 +1331,8 @@ pub struct ReplaceInstanceUpdateArg {
 	pub config: InstanceConfig,
 	/// The depth to update at
 	pub update_depth: UpdateDepth,
-	/// Whether the instance files will be updated
-	pub update_instance: bool,
-	/// Whether packages will be updated
-	pub update_packages: bool,
-	/// Whether the modpack will be updated
-	pub update_modpack: bool,
+	/// The facets of the instance to update
+	pub facets: UpdateFacets,
 }
 
 def_hook!(

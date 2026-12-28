@@ -13,16 +13,16 @@ use nitrolaunch::core::QuickPlayType;
 use nitrolaunch::instance::Instance;
 use nitrolaunch::instance::tracking::RunningInstanceRegistry;
 use nitrolaunch::instance::transfer::load_formats;
+use nitrolaunch::instance::update::InstanceUpdateContext;
 use nitrolaunch::instance::update::manager::UpdateSettings;
-use nitrolaunch::instance::update::{InstanceUpdateContext, UpdateFacets};
 use nitrolaunch::io::lock::Lockfile;
 use nitrolaunch::plugin_crate::try_read::LineDecoder;
-use nitrolaunch::shared::NitroIcon;
 use nitrolaunch::shared::id::InstanceID;
 use nitrolaunch::shared::io::config::IO_CONFIG;
 use nitrolaunch::shared::java_args::MemoryNum;
 use nitrolaunch::shared::output::{MessageContents, NoOp};
 use nitrolaunch::shared::util::to_string_json;
+use nitrolaunch::shared::{NitroIcon, UpdateFacets};
 
 use nitrolaunch::instance::launch::LaunchSettings;
 use nitrolaunch::shared::lang::translate::TranslationKey;
@@ -79,6 +79,9 @@ pub enum InstanceSubcommand {
 		/// Whether to update all instances
 		#[arg(short, long)]
 		all: bool,
+		/// Whether to only update templates
+		#[arg(short, long)]
+		templates: bool,
 		/// Whether to only update packages
 		#[arg(short, long)]
 		packages: bool,
@@ -218,11 +221,17 @@ pub async fn run(command: InstanceSubcommand, mut data: CmdData<'_>) -> anyhow::
 		InstanceSubcommand::Update {
 			force,
 			all,
+			templates,
 			packages,
 			modpack,
 			groups,
 			instances,
-		} => update(&mut data, instances, groups, all, force, packages, modpack).await,
+		} => {
+			update(
+				&mut data, instances, groups, all, force, templates, packages, modpack,
+			)
+			.await
+		}
 		InstanceSubcommand::Dir { instance } => dir(&mut data, instance).await,
 		InstanceSubcommand::Add { plugin } => add(&mut data, plugin).await,
 		InstanceSubcommand::Browse { instance } => browse::run_instance(&mut data, instance).await,
@@ -406,6 +415,7 @@ pub async fn launch(
 		packages: &mut config.packages,
 		accounts: &mut config.accounts,
 		plugins: &config.plugins,
+		templates: &config.templates,
 		prefs: &config.prefs,
 		paths: &data.paths,
 		lock: &mut lock,
@@ -482,6 +492,7 @@ async fn update(
 	groups: Vec<String>,
 	all: bool,
 	force: bool,
+	templates: bool,
 	packages: bool,
 	modpack: bool,
 ) -> anyhow::Result<()> {
@@ -533,6 +544,7 @@ async fn update(
 			packages: &config.packages,
 			accounts: &mut config.accounts,
 			plugins: &config.plugins,
+			templates: &config.templates,
 			prefs: &config.prefs,
 			paths: &data.paths,
 			lock: &mut lock,
@@ -547,7 +559,7 @@ async fn update(
 			UpdateDepth::Full
 		};
 
-		let facets = UpdateFacets::from_flags(packages, modpack);
+		let facets = UpdateFacets::from_flags(templates, packages, modpack);
 
 		instance
 			.update(depth, facets, &mut ctx)

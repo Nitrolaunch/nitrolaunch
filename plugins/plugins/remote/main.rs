@@ -152,9 +152,7 @@ fn main() -> anyhow::Result<()> {
 		let request = UpdateRequest {
 			instance: instance_id.into(),
 			depth: arg.update_depth,
-			update_instance: arg.update_instance,
-			update_packages: arg.update_packages,
-			update_modpack: arg.update_modpack,
+			facets: arg.facets,
 		};
 		let job_id = runtime
 			.block_on(client.update(request))

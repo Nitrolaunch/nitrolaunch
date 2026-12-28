@@ -121,6 +121,7 @@ pub async fn run(command: TrySubcommand, data: &mut CmdData<'_>) -> anyhow::Resu
 		packages: &config.packages,
 		accounts: &mut config.accounts,
 		plugins: &config.plugins,
+		templates: &config.templates,
 		prefs: &config.prefs,
 		paths: &data.paths,
 		lock: &mut lock,

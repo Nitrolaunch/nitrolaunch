@@ -6,12 +6,12 @@ use nitrolaunch::{
 	config::modifications::{ConfigModification, apply_modifications_and_write},
 	config_crate::{ConfigKind, instance::InstanceConfig, template::TemplateConfig},
 	core::util::versions::MinecraftVersion,
-	instance::update::{InstanceUpdateContext, UpdateFacets, manager::UpdateSettings},
+	instance::update::{InstanceUpdateContext, manager::UpdateSettings},
 	instance_crate::files::{InstanceSave, ServerInfo},
 	io::lock::Lockfile,
 	plugin_crate::hook::hooks::GetInstanceOutputResult,
 	shared::{
-		Side, UpdateDepth,
+		Side, UpdateDepth, UpdateFacets,
 		id::{InstanceID, TemplateID},
 		loaders::Loader,
 		output::NoOp,
@@ -583,6 +583,7 @@ pub async fn update_instance_impl(
 			let mut ctx = InstanceUpdateContext {
 				packages: &mut config.packages,
 				accounts: &mut config.accounts,
+				templates: &config.templates,
 				plugins: &config.plugins,
 				prefs: &config.prefs,
 				paths: &paths,

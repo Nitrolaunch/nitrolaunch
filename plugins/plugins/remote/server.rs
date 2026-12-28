@@ -18,7 +18,7 @@ use nitro_core::{
 use nitro_net::download::Client;
 use nitro_plugin::hook::hooks::InstanceStatus;
 use nitro_shared::{
-	UpdateDepth,
+	UpdateDepth, UpdateFacets,
 	id::{InstanceID, TemplateID},
 	output::{MessageContents, NitroOutput},
 	util::MakeSend,
@@ -36,7 +36,7 @@ use nitrolaunch::{
 	instance::{
 		launch::LaunchSettings,
 		tracking::RunningInstanceRegistry,
-		update::{InstanceUpdateContext, UpdateFacets, manager::UpdateSettings},
+		update::{InstanceUpdateContext, manager::UpdateSettings},
 	},
 	io::{lock::Lockfile, paths::Paths},
 	plugin::PluginManager,
@@ -547,6 +547,7 @@ async fn launch(mut state: State, request: LaunchRequest) -> Response<Full<Bytes
 		let mut ctx = InstanceUpdateContext {
 			packages: &config.packages,
 			accounts: &mut config.accounts,
+			templates: &config.templates,
 			plugins: &config.plugins,
 			prefs: &config.prefs,
 			paths: &state.paths,
@@ -616,6 +617,7 @@ async fn update(mut state: State, request: UpdateRequest) -> Response<Full<Bytes
 			packages: &config.packages,
 			accounts: &mut config.accounts,
 			plugins: &config.plugins,
+			templates: &config.templates,
 			prefs: &config.prefs,
 			paths: &state.paths,
 			lock: &mut lock,
@@ -623,13 +625,10 @@ async fn update(mut state: State, request: UpdateRequest) -> Response<Full<Bytes
 			output: &mut state.o,
 			core: &core,
 		};
-		let facets = UpdateFacets {
-			instance: request.update_instance,
-			packages: request.update_packages,
-			modpack: request.update_modpack,
-		};
 
-		instance.update(request.depth, facets, &mut ctx).await?;
+		instance
+			.update(request.depth, request.facets, &mut ctx)
+			.await?;
 
 		Ok::<(), anyhow::Error>(())
 	};
@@ -1107,9 +1106,7 @@ pub struct LaunchRequest {
 pub struct UpdateRequest {
 	pub instance: String,
 	pub depth: UpdateDepth,
-	pub update_instance: bool,
-	pub update_packages: bool,
-	pub update_modpack: bool,
+	pub facets: UpdateFacets,
 }
 
 #[derive(Serialize, Deserialize)]

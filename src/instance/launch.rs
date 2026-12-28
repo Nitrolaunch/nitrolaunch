@@ -22,14 +22,14 @@ use nitro_plugin::hook::hooks::{
 use nitro_shared::id::InstanceID;
 use nitro_shared::java_args::MemoryNum;
 use nitro_shared::output::{MessageContents, NitroOutput};
-use nitro_shared::{Side, UpdateDepth, translate};
+use nitro_shared::{Side, UpdateDepth, UpdateFacets, translate};
 use tokio::io::{AsyncWriteExt, Stdout};
 
 use super::tracking::RunningInstanceRegistry;
 use super::update::manager::UpdateManager;
 use crate::instance::tracking::{RunningInstanceEntry, is_process_alive};
+use crate::instance::update::InstanceUpdateContext;
 use crate::instance::update::manager::UpdateSettings;
-use crate::instance::update::{InstanceUpdateContext, UpdateFacets};
 use crate::instance::world_files::WorldFilesWatcher;
 use crate::io::paths::Paths;
 use crate::plugin::PluginManager;
