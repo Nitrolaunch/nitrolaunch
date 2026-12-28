@@ -528,7 +528,7 @@ impl State {
 			},
 			Some(Editor::Text(editor)) => match key.code {
 				KeyCode::Esc => EditorAction::Cancel,
-				KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
+				KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
 					EditorAction::Save(ComponentContents::Text(editor.lines().join("\n")))
 				}
 				_ => {
@@ -837,10 +837,7 @@ fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: R
 	frame.render_widget(Clear, editor_area);
 	frame.render_widget(block, editor_area);
 	frame.render_widget(editor, inner);
-	frame.render_widget(
-		Paragraph::new("ctrl+enter to save; esc to cancel"),
-		hint_area,
-	);
+	frame.render_widget(Paragraph::new("ctrl+s to save; esc to cancel"), hint_area);
 }
 
 fn browser_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
