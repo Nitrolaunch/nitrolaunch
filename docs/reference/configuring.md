@@ -26,8 +26,6 @@ When you first run a command that reads from the config, a default configuration
 
 Template configuration is stored in the `templates/<id>/template.json` directories under the config directory. `_base` is the reserved template whose configuration is inherited by local instances and root templates.
 
-For compatibility, legacy top-level `templates` and `base_template` fields are still accepted and migrated to the directory-based template storage. The legacy `base_template` field becomes `_base`.
-
 ## Accounts
 
 Accounts are defined in the `accounts` object in the base of the config. Account structure looks like this:

@@ -28,7 +28,7 @@ Set the `from` field to the ID of the template you want to use. For example, `"f
 
 ## The Base Template
 
-The reserved `_base` template supplies global defaults to local instances and root templates. It is listed alongside other templates and cannot be deleted. Its parent-template field is hidden in the app.
+The reserved `base` template supplies global defaults to local instances and root templates. It is listed alongside other templates and cannot be deleted. Its parent-template field is hidden in the app.
 
 +++ App
 In the `Templates` tab of the home page, the base template will be the first template in the list. Double click or click `Edit` at the bottom to edit it.
