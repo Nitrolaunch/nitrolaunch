@@ -2,10 +2,7 @@ use std::{rc::Rc, sync::Arc};
 
 use freya::query::UseMutation;
 use itertools::Itertools;
-use nitrolaunch::{
-	plugin_crate::control::ControlledConfig,
-	shared::{loaders::Loader, util::open_link},
-};
+use nitrolaunch::shared::{control::ControlledConfig, loaders::Loader, util::open_link};
 
 use crate::{
 	components::{

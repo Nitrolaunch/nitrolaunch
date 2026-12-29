@@ -5,12 +5,13 @@ use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode,
-	DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentFormat, ComponentInfo,
+	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;
 use nitro_pkg::{PackageContentType, PackageSearchResults, RecommendedPackage, RequiredPackage};
+use nitro_shared::control::Control;
 use nitro_shared::id::{InstanceID, TemplateID};
 use nitro_shared::lang::translate::LanguageMap;
 use nitro_shared::loaders::Loader;
@@ -22,8 +23,6 @@ use nitro_shared::versions::VersionPattern;
 use nitro_shared::{Side, versions::VersionInfo};
 use nitro_shared::{UpdateDepth, UpdateFacets};
 use serde::{Deserialize, Serialize};
-
-use crate::control::{Control, ControlSchema};
 
 use super::Hook;
 
@@ -1603,31 +1602,6 @@ pub struct GetComponentContentsArg {
 	pub src_dir: String,
 }
 
-/// The contents of a component
-#[derive(Serialize, Deserialize)]
-pub enum ComponentContents {
-	/// Control-based contents
-	Control {
-		/// The schema for the control
-		schema: ControlSchema,
-		/// The value of the component
-		value: serde_json::Value,
-	},
-	/// Text-editor contents
-	Text(String),
-	/// Exploration contents
-	Explore(Vec<ComponentInfo>),
-}
-
-impl Default for ComponentContents {
-	fn default() -> Self {
-		Self::Control {
-			schema: ControlSchema::default(),
-			value: serde_json::Value::Null,
-		}
-	}
-}
-
 def_hook!(
 	EditComponent,
 	"edit_component",
@@ -1657,16 +1631,4 @@ pub struct EditComponentArg {
 	/// Whether the component data with this hash is used in other templates.
 	/// If this is false, the old data before editing can be removed from storage.
 	pub is_still_used: bool,
-}
-
-/// An edit made to a component, potentially at a subpath
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ComponentEdit {
-	/// The component at this subpath was edited with new control contents
-	Control(serde_json::Value),
-	/// The component at this subpath was edited with new text contents
-	Text(String),
-	/// The component had this subpath removed
-	Remove,
 }

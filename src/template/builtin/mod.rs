@@ -2,10 +2,9 @@ use std::path::Path;
 
 use anyhow::bail;
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentInfo, ComponentLocation,
-	DiscoveredComponent, TemplateComponent,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentContents, ComponentEdit,
+	ComponentInfo, ComponentLocation, DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 
 mod file;
 mod json;

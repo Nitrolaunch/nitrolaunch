@@ -6,6 +6,8 @@
 //!
 //! - `schema`: Enable generation of JSON schemas using the `schemars` crate
 
+/// Schema definitions for modifiable values
+pub mod control;
 /// Filesystem
 pub mod io;
 /// Operating Java memory arguments

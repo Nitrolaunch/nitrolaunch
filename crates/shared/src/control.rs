@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use nitro_shared::{NitroIcon, Side};
+use crate::{NitroIcon, Side};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

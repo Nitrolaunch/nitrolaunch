@@ -7,15 +7,15 @@ use anyhow::{Context, bail};
 use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentFormat, ComponentInfo,
-	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON,
-	TemplateComponent, TemplateData,
+	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentContents, ComponentEdit,
+	ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
+	TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
 };
 use nitro_plugin::hook::hooks::{
-	AddComponentFormats, ApplyComponents, ApplyComponentsArg, ComponentContents, ComponentEdit,
-	DiscoverComponents, DiscoverComponentsArg, EditComponent, EditComponentArg,
-	GetComponentContents, GetComponentContentsArg, InspectComponents, InspectComponentsArg,
-	RemoveComponents, RemoveComponentsArg,
+	AddComponentFormats, ApplyComponents, ApplyComponentsArg, DiscoverComponents,
+	DiscoverComponentsArg, EditComponent, EditComponentArg, GetComponentContents,
+	GetComponentContentsArg, InspectComponents, InspectComponentsArg, RemoveComponents,
+	RemoveComponentsArg,
 };
 use nitro_shared::{
 	id::TemplateID,

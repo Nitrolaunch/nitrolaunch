@@ -25,9 +25,9 @@ use nitrolaunch::{
 		template::{TemplateConfig, TemplateLoaderConfiguration, TemplatePackageConfiguration},
 	},
 	core::util::versions::MinecraftVersion,
-	plugin_crate::control::{ControlSection, ControlledConfig},
 	shared::{
 		NitroIcon, Side,
+		control::{ControlSection, ControlledConfig},
 		loaders::Loader,
 		util::{DeserListOrSingle, to_string_json},
 		versions::{

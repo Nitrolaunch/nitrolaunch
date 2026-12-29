@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
 use nitro_instance::template::{
-	ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
+	ComponentContents, ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
 };
-use nitro_plugin::{control::ControlSchema, hook::hooks::ComponentContents};
+use nitro_shared::control::ControlSchema;
 use nitro_shared::util::merge_json_objects;
 use nitro_shared::{NitroIcon, SubstringExt};
 

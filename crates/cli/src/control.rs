@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use nitrolaunch::{
-	plugin_crate::control::{Control, ControlSchema, ControlledConfig},
-	shared::{NitroIcon, SubstringExt},
+use nitrolaunch::shared::{
+	NitroIcon, SubstringExt,
+	control::{Control, ControlSchema, ControlledConfig, Variant},
 };
 use ratatui::{
 	Frame,
@@ -419,11 +419,7 @@ fn choice_value(control: &Control, checked: &[bool]) -> Value {
 	}
 }
 
-fn choice_value_matches(
-	value: &Value,
-	variant: &nitrolaunch::plugin_crate::control::Variant,
-	multiple: bool,
-) -> bool {
+fn choice_value_matches(value: &Value, variant: &Variant, multiple: bool) -> bool {
 	match (&variant.id, value) {
 		(Some(id), Value::String(value)) => id == value,
 		(None, Value::Null) => true,
