@@ -43,7 +43,7 @@ pub struct ConfigDeser {
 	/// The list of configured templates
 	#[serde(alias = "profiles")]
 	pub templates: HashMap<TemplateID, TemplateConfig>,
-	/// The base template
+	/// Legacy base template configuration, migrated to the `_base` template on load
 	#[serde(alias = "global_profile")]
 	pub base_template: Option<TemplateConfig>,
 	/// The global preferences
@@ -59,15 +59,13 @@ pub enum ConfigKind {
 	Instance,
 	/// Template config
 	Template,
-	/// Base template config
-	BaseTemplate,
 }
 
 impl ConfigKind {
-	/// Gets whether this config is a template or base template
+	/// Gets whether this config is a template
 	pub fn is_template(&self) -> bool {
 		match self {
-			Self::Template | Self::BaseTemplate => true,
+			Self::Template => true,
 			Self::Instance => false,
 		}
 	}

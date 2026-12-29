@@ -1,7 +1,11 @@
 use std::rc::Rc;
 
 use nitrolaunch::{
-	config_crate::{ConfigKind, instance::make_valid_instance_id, template::TemplateConfig},
+	config_crate::{
+		ConfigKind,
+		instance::make_valid_instance_id,
+		template::{BASE_TEMPLATE_ID, TemplateConfig},
+	},
 	shared::{Side, util::to_string_json, versions::VersionPattern},
 };
 
@@ -43,9 +47,10 @@ impl Component for GeneralTab {
 		));
 		let items = use_query(FetchItems::new(back_state));
 
-		let show_id_field =
-			self.config_state.is_new && self.config_state.ty != ConfigKind::BaseTemplate;
-		let show_name_field = self.config_state.ty != ConfigKind::BaseTemplate;
+		let is_base_template = self.config_state.ty == ConfigKind::Template
+			&& self.config_state.id.peek().as_str() == BASE_TEMPLATE_ID;
+		let show_id_field = self.config_state.is_new;
+		let show_name_field = !is_base_template;
 
 		let name = use_transform_optional_string(self.config_state.name);
 
@@ -288,9 +293,7 @@ impl Component for GeneralTab {
 		let main = rect()
 			.width(Size::fill())
 			.padding(15.0)
-			.maybe(self.config_state.ty != ConfigKind::BaseTemplate, |this| {
-				this.child(config_settings)
-			})
+			.maybe(!is_base_template, |this| this.child(config_settings))
 			.maybe(show_side_field, |this| this.child(side_field))
 			.child(version_field)
 			.child(loaders_config)

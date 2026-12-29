@@ -1,5 +1,5 @@
 use nitrolaunch::{
-	config_crate::{ConfigKind, instance::make_valid_instance_id},
+	config_crate::instance::make_valid_instance_id,
 	pkg_crate::{metadata::PackageMetadata, properties::PackageProperties},
 	shared::{
 		pkg::{ArcPkgReq, PackageKind},
@@ -230,9 +230,7 @@ impl Component for PackageInstallModal {
 							let Some(selected) = selected_item.read().clone() else {
 								return;
 							};
-							if selected.ty == ConfigKind::BaseTemplate {
-								PackageInstallLocation::BaseTemplate(None)
-							} else if is_modpack {
+							if is_modpack {
 								PackageInstallLocation::TemplateModpack(selected.id.unwrap().into())
 							} else {
 								PackageInstallLocation::Template(selected.id.unwrap().into(), None)

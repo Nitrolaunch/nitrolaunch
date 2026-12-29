@@ -413,23 +413,6 @@ impl MutationCapability for InstallPackage {
 
 					ConfigModification::UpdateTemplate(template_id.clone(), template)
 				}
-				PackageInstallLocation::BaseTemplate(side) => {
-					let mut template = raw_config.base_template.clone().unwrap_or_default();
-
-					let pkg = PackageConfigDeser::Basic(keys.0.to_string().into());
-					template.packages.add_package(pkg, side);
-
-					raw_config.base_template = Some(template);
-					apply_modifications_and_write(
-						&mut raw_config,
-						Vec::new(),
-						&back_state.paths,
-						&back_state.plugins,
-						&mut o,
-					)
-					.await?;
-					return Ok(());
-				}
 				PackageInstallLocation::InstanceModpack(instance_id) => {
 					let instance = config
 						.instances
@@ -512,7 +495,6 @@ impl MutationCapability for InstallPackage {
 pub enum PackageInstallLocation {
 	Instance(InstanceID),
 	Template(TemplateID, Option<Side>),
-	BaseTemplate(Option<Side>),
 	InstanceModpack(InstanceID),
 	TemplateModpack(TemplateID),
 	NewInstanceModpack(InstanceID),
@@ -581,16 +563,13 @@ simple_query!(
 						return Ok(Some(PackageCompatabilityError::WrongLoader));
 					}
 				}
-				ConfigKind::Template | ConfigKind::BaseTemplate => {
+				ConfigKind::Template => {
 					let id = keys.item.id;
-					let template = match keys.item.ty {
-						ConfigKind::Template => config
-							.templates
-							.get(&TemplateID::from(id.clone().unwrap()))
-							.context("Template does not exist")?.original_config(),
-						ConfigKind::BaseTemplate => &config.base_template,
-						_ => unreachable!(),
-					};
+					let template = config
+						.templates
+						.get(&TemplateID::from(id.clone().unwrap()))
+						.context("Template does not exist")?
+						.original_config();
 
 					if let Some(mc_version) = &template.instance.version {
 						let mc_version = back_state

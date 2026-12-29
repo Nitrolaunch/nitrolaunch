@@ -185,6 +185,9 @@ async fn delete(data: &mut CmdData<'_>, id: Option<String>) -> anyhow::Result<()
 	let config = data.config.get_mut();
 
 	let id = pick_template(id, config)?;
+	if id.to_string() == BASE_TEMPLATE_ID {
+		bail!("The base template cannot be deleted");
+	}
 
 	let template = config
 		.templates

@@ -281,7 +281,7 @@ impl Template {
 	}
 }
 
-/// Loads all templates from a directory and old configuration templates, and migrates old templates to ones on disk
+/// Loads directory templates and migrates legacy configuration templates to disk.
 pub fn load_templates(
 	templates_dir: &Path,
 	old_config_templates: &HashMap<TemplateID, TemplateConfig>,

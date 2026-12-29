@@ -784,7 +784,7 @@ Defines additional schema for instance or template configuration
 ```
 {
 	"id": string,
-	"kind": "instance" | "template" | "base_template",
+	"kind": "instance" | "template",
 	"plugin": string | null
 }
 ```

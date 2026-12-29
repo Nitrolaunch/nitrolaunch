@@ -4,7 +4,11 @@ use anyhow::{Context, bail};
 use itertools::Itertools;
 use nitrolaunch::{
 	config::modifications::{ConfigModification, apply_modifications_and_write},
-	config_crate::{ConfigKind, instance::InstanceConfig, template::TemplateConfig},
+	config_crate::{
+		ConfigKind,
+		instance::InstanceConfig,
+		template::{BASE_TEMPLATE_ID, TemplateConfig},
+	},
 	core::util::versions::MinecraftVersion,
 	instance::update::{InstanceUpdateContext, manager::UpdateSettings},
 	instance_crate::files::{InstanceSave, ServerInfo},
@@ -73,46 +77,41 @@ impl QueryCapability for FetchItems {
 				.templates
 				.iter()
 				.sorted_by_cached_key(|x| x.0.clone())
-				.map(|(id, x)| InstanceItemInfo {
-					id: id.to_string(),
-					ty: ConfigKind::Template,
-					name: x.config().instance.name.clone(),
-					icon: x.config().instance.icon.clone(),
-					side: x.config().instance.side,
-					version: x
-						.config()
-						.instance
-						.version
-						.as_ref()
-						.map(MinecraftVersion::from_deser),
-					loader: x
-						.config()
-						.client_loader()
-						.or(x.config().server_loader())
-						.map(|x| x.0),
-					source_plugin: x.config().instance.source_plugin.clone(),
-					is_editable: x.config().instance.is_editable
-						|| x.config().instance.source_plugin.is_none(),
-					is_deletable: x.config().instance.is_deletable
-						|| x.config().instance.source_plugin.is_none(),
+				.map(|(id, x)| {
+					let is_base_template = id.to_string() == BASE_TEMPLATE_ID;
+					InstanceItemInfo {
+						id: id.to_string(),
+						ty: ConfigKind::Template,
+						name: if is_base_template {
+							Some("Base Template".into())
+						} else {
+							x.config().instance.name.clone()
+						},
+						icon: x.config().instance.icon.clone(),
+						side: x.config().instance.side,
+						version: x
+							.config()
+							.instance
+							.version
+							.as_ref()
+							.map(MinecraftVersion::from_deser),
+						loader: x
+							.config()
+							.client_loader()
+							.or(x.config().server_loader())
+							.map(|x| x.0),
+						source_plugin: x.config().instance.source_plugin.clone(),
+						is_editable: x.config().instance.is_editable
+							|| x.config().instance.source_plugin.is_none(),
+						is_deletable: !is_base_template
+							&& (x.config().instance.is_deletable
+								|| x.config().instance.source_plugin.is_none()),
+					}
 				});
-
-			let base_template = InstanceItemInfo {
-				id: "base".into(),
-				ty: ConfigKind::BaseTemplate,
-				name: Some("Base Template".into()),
-				icon: None,
-				side: None,
-				version: None,
-				loader: None,
-				source_plugin: None,
-				is_editable: true,
-				is_deletable: false,
-			};
 
 			Ok(InstancesAndTemplates {
 				instances: instances.collect(),
-				templates: std::iter::once(base_template).chain(templates).collect(),
+				templates: templates.collect(),
 			})
 		})
 	}
@@ -135,14 +134,8 @@ pub struct InstanceItemInfo {
 
 impl InstanceItemInfo {
 	pub fn get_config_item(&self) -> ConfiguredItem {
-		let id = if self.ty == ConfigKind::BaseTemplate {
-			None
-		} else {
-			Some(self.id.clone())
-		};
-
 		ConfiguredItem {
-			id,
+			id: Some(self.id.clone()),
 			ty: self.ty,
 			is_new: false,
 		}
@@ -260,10 +253,6 @@ impl QueryCapability for FetchInstanceOrTemplateConfig {
 						no_templates: template.original_config().clone(),
 					}))
 				}
-				ConfigKind::BaseTemplate => Ok(Some(InstanceOrTemplateConfigs {
-					main: config.base_template.clone(),
-					no_templates: config.base_template.clone(),
-				})),
 			}
 		})
 	}
@@ -363,18 +352,6 @@ impl MutationCapability for SaveConfig {
 				}
 				ConfigKind::Template => {
 					ConfigModification::UpdateTemplate(keys.item.id.unwrap().into(), keys.config.0)
-				}
-				ConfigKind::BaseTemplate => {
-					raw_config.base_template = Some(keys.config.0);
-					apply_modifications_and_write(
-						&mut raw_config,
-						Vec::new(),
-						&back_state.paths,
-						&back_state.plugins,
-						&mut NoOp,
-					)
-					.await?;
-					return Ok(());
 				}
 			};
 

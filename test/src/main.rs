@@ -32,6 +32,8 @@ macro_rules! run_test {
 async fn main() -> ExitCode {
 	println!("Running tests...");
 	run_test!(general::test_create);
+	run_test!(general::test_legacy_base_migrates);
+	run_test!(general::test_instances_inherit_base);
 	run_test!(template::apply_without_lock);
 	run_test!(template::apply_inherited_components);
 	run_test!(template::apply_with_existing_lock);
