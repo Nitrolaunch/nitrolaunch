@@ -4,7 +4,10 @@ use std::{
 };
 
 use anyhow::{Context, bail};
-use nitro_config::{instance::InstanceConfig, template::TemplateConfig};
+use nitro_config::{
+	instance::InstanceConfig,
+	template::{BASE_TEMPLATE_ID, TemplateConfig},
+};
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
 	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentContents, ComponentEdit,
@@ -69,6 +72,31 @@ impl Template {
 		let _ = std::fs::create_dir_all(&self.path);
 		let data_path = self.path.join(TEMPLATE_DATA_JSON);
 		json_to_file_pretty(&data_path, &self.data).context("Failed to save template data file")
+	}
+
+	/// Edits a template's configuration and saves it to disk
+	pub fn edit(
+		templates_dir: &Path,
+		id: &TemplateID,
+		config: TemplateConfig,
+	) -> anyhow::Result<()> {
+		let path = Self::get_path(templates_dir, id);
+		let data_path = path.join(TEMPLATE_DATA_JSON);
+		let mut data: TemplateData =
+			json_from_file(&data_path).context("Failed to load template data file")?;
+		data.config = config;
+		json_to_file_pretty(&data_path, &data)
+	}
+
+	/// Deletes a template from disk. Use with caution.
+	pub fn delete(templates_dir: &Path, id: &TemplateID) -> anyhow::Result<()> {
+		let path = Self::get_path(templates_dir, id);
+		std::fs::remove_dir_all(&path).context("Failed to delete template directory")
+	}
+
+	/// Checks if a template exists on disk
+	pub fn exists(templates_dir: &Path, id: &TemplateID) -> bool {
+		Self::get_path(templates_dir, id).exists()
 	}
 
 	/// Creates a new template from data and a path
@@ -257,6 +285,7 @@ impl Template {
 pub fn load_templates(
 	templates_dir: &Path,
 	old_config_templates: &HashMap<TemplateID, TemplateConfig>,
+	old_base_template: Option<&TemplateConfig>,
 	o: &mut impl NitroOutput,
 ) -> anyhow::Result<HashMap<TemplateID, Template>> {
 	let mut templates = HashMap::new();
@@ -299,7 +328,11 @@ pub fn load_templates(
 	}
 
 	// Migrate old templates to new ones on disk
-	for (id, config) in old_config_templates {
+	let base_template_id = TemplateID::from(BASE_TEMPLATE_ID.to_string());
+	let iter = old_config_templates
+		.into_iter()
+		.chain(old_base_template.map(|base| (&base_template_id, base)));
+	for (id, config) in iter {
 		let template_path = templates_dir.join(&**id);
 		if !template_path.exists() {
 			o.debug(MessageContents::Simple(format!(

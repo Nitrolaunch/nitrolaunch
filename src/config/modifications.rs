@@ -13,6 +13,7 @@ use nitro_shared::util::DeserListOrSingle;
 
 use crate::io::paths::Paths;
 use crate::plugin::PluginManager;
+use crate::template::Template;
 use nitro_shared::id::{InstanceID, TemplateID};
 
 use super::Config;
@@ -109,7 +110,7 @@ pub async fn apply_modifications(
 			adds_new = true;
 		}
 		if let ConfigModification::AddTemplate(id, ..) = &modification {
-			if config.templates.contains_key(id) {
+			if Template::exists(&paths.config.join("templates"), id) {
 				bail!("Template {id} already exists");
 			}
 			adds_new = true;
@@ -168,7 +169,7 @@ pub async fn apply_modifications(
 						result.result(o).await?;
 					}
 				} else {
-					config.templates.insert(template_id, template);
+					Template::edit(&paths.config.join("templates"), &template_id, template)?;
 				}
 			}
 			ConfigModification::AddPackage(instance_id, package) => {
@@ -185,7 +186,7 @@ pub async fn apply_modifications(
 				config.instances.remove(&instance);
 			}
 			ConfigModification::RemoveTemplate(template) => {
-				config.templates.remove(&template);
+				Template::delete(&paths.config.join("templates"), &template)?;
 			}
 		};
 	}
