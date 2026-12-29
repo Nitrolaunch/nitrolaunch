@@ -114,6 +114,7 @@ impl InstanceConfig {
 		self.sandbox.merge(other.sandbox);
 		self.datapack_folder = other.datapack_folder.or(self.datapack_folder.clone());
 		self.packages.extend(other.packages);
+		self.modpack = other.modpack.or(self.modpack.clone());
 		self.overrides.merge(other.overrides);
 		nitro_shared::util::merge_json_objects(&mut self.plugin_config, other.plugin_config);
 		self.icon = other.icon.or(self.icon.clone());
