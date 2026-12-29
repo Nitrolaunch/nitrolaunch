@@ -17,6 +17,9 @@ use crate::package::add_or_update_package_config;
 use super::instance::InstanceConfig;
 use super::package::PackageConfigDeser;
 
+/// ID for the base template, which is used as a parent for all templates
+pub static BASE_TEMPLATE_ID: &str = "_base";
+
 /// Configuration for a template
 #[derive(Deserialize, Serialize, Clone, Default, PartialEq, Debug)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
@@ -339,7 +342,6 @@ impl TemplatePackageConfiguration {
 /// Consolidates template configs into the full templates
 pub fn consolidate_template_configs(
 	templates: HashMap<TemplateID, &TemplateConfig>,
-	base_template: Option<&TemplateConfig>,
 	o: &mut impl NitroOutput,
 ) -> HashMap<TemplateID, TemplateConfig> {
 	let mut out: HashMap<_, TemplateConfig> = HashMap::with_capacity(templates.len());
@@ -358,11 +360,12 @@ pub fn consolidate_template_configs(
 			if template.instance.from.is_empty() {
 				// Templates with no ancestor can just be added directly to the output, after deriving from the base template
 				let mut template = (*template).clone();
-				if let Some(base_template) = base_template
+				if let Some(base_template) =
+					templates.get(&TemplateID::from(BASE_TEMPLATE_ID.to_string()))
 					&& !template.instance.is_remote
 				{
 					let overlay = template;
-					template = base_template.clone();
+					template = (*base_template).clone();
 					template.merge(overlay);
 				}
 				out.insert(id.clone(), template);
@@ -504,7 +507,7 @@ mod tests {
 
 		// Ensure determinism
 		for _ in 0..30 {
-			let consolidated = consolidate_template_configs(templates.clone(), None, &mut NoOp);
+			let consolidated = consolidate_template_configs(templates.clone(), &mut NoOp);
 			assert!(consolidated.contains_key(&TemplateID::from("foo")));
 			assert!(consolidated.contains_key(&TemplateID::from("bar")));
 		}

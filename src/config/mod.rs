@@ -154,7 +154,12 @@ impl Config {
 		}
 
 		// Load templates
-		let templates = load_templates(&paths.config.join("templates"), &config.templates, o);
+		let templates = load_templates(
+			&paths.config.join("templates"),
+			&config.templates,
+			config.base_template.as_ref(),
+			o,
+		);
 		let mut templates = match templates {
 			Ok(templates) => templates,
 			Err(e) => {
@@ -243,8 +248,7 @@ impl Config {
 			.iter()
 			.map(|(id, template)| (id.clone(), template.original_config()))
 			.collect();
-		let consolidated_templates =
-			consolidate_template_configs(template_configs, config.base_template.as_ref(), o);
+		let consolidated_templates = consolidate_template_configs(template_configs, o);
 		for (id, consolidated) in consolidated_templates {
 			if let Some(template) = templates.get_mut(&id) {
 				template.set_consolidated_config(consolidated);
