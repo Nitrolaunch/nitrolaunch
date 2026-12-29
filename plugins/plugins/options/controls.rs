@@ -1,4 +1,4 @@
-use nitro_plugin::control::{Control, ControlSchema};
+use nitro_shared::control::{Control, ControlSchema};
 use serde_json::json;
 
 pub fn all_client_options() -> Vec<Control> {
