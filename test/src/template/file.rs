@@ -18,6 +18,49 @@ use crate::{TestRuntime, assert, assert_eq, assert_file, assert_file_not_exists}
 
 use super::support::{assert_directory_contents, make_component};
 
+pub async fn file_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	let contents = b"stable file component hash";
+	std::fs::create_dir_all(&source)?;
+	std::fs::write(source.join("options.txt"), contents)?;
+
+	let component = make_component("options.txt", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.expect("saving a file should return its hash");
+	assert_eq(
+		component.hash,
+		"64a4cf8e055cb3590aa7a30e39040fa49c0311eca7b7d3f84c1ea216f192723d".to_owned(),
+		"file component hash remains stable",
+	)
+}
+
+pub async fn directory_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	let directory = source.join("settings");
+	std::fs::create_dir_all(directory.join("nested/deeper"))?;
+	std::fs::write(directory.join("root.txt"), "root settings")?;
+	std::fs::write(directory.join("nested/options.txt"), "nested settings")?;
+	std::fs::write(
+		directory.join("nested/deeper/values.json"),
+		"{\"enabled\":true}",
+	)?;
+
+	let component = make_component("settings", ComponentMergeMode::Replace, "");
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.expect("saving a directory should return its hash");
+	assert_eq(
+		component.hash,
+		"9fa1422c5e92585a9a6359dbdcc194e4d871b76902aee8c37f774bc722168994".to_owned(),
+		"directory component hash remains stable",
+	)
+}
+
 pub async fn file_merge_under_existing(rt: &TestRuntime) -> anyhow::Result<()> {
 	let source = rt.paths.data.join("source");
 	let target = rt.paths.data.join("target");

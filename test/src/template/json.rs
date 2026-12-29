@@ -93,6 +93,44 @@ fn assert_json(path: &std::path::Path, expected: Value) -> anyhow::Result<()> {
 	Ok(())
 }
 
+pub async fn json_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	let data = json!({
+		"null": null,
+		"boolean": true,
+		"number": -17,
+		"string": "root string",
+		"array": [
+			null,
+			false,
+			2.5,
+			"array string",
+			{"nested_object": ["nested string", {"deep_null": null}]}
+		],
+		"object": {
+			"nested_array": [{"nested_boolean": false, "nested_number": 0}],
+			"nested_object": {"nested_string": "object string", "nested_null": null}
+		}
+	});
+	std::fs::create_dir_all(&source)?;
+	std::fs::write(
+		source.join("options.json"),
+		serde_json::to_vec_pretty(&data)?,
+	)?;
+
+	let component = json_component("options.json:", ComponentMergeMode::Replace);
+	let component =
+		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
+			.await?
+			.context("saving a JSON component should return its hash")?;
+	assert_eq(
+		component.hash,
+		"69865751de1cdbc2b6f217c2b30fc7b6ed1f0aee014652cfd2cd3c452ad4b22e".to_owned(),
+		"JSON component hash remains stable",
+	)
+}
+
 pub async fn json_merge_under_existing(rt: &TestRuntime) -> anyhow::Result<()> {
 	let (target, storage, component) = prepare_component(
 		rt,
