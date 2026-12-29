@@ -15,10 +15,6 @@ When you first run a command that reads from the config, a default configuration
 	"instances": {
 		"instance": { ... }
 	},
-	"templates": {
-		"template": { ... }
-	},
-	"base_template": { ... },
 	"instance_groups": {
 		"group": [ ... ]
 	},
@@ -26,8 +22,11 @@ When you first run a command that reads from the config, a default configuration
 }
 ```
 
-- `base_template`: An optional global template that all other templates and instances will inherit from
 - `instance_groups`: Named groups of instance IDs that can be used to easily refer to multiple instances
+
+Template configuration is stored in the `templates/<id>/template.json` directories under the config directory. `_base` is the reserved template whose configuration is inherited by local instances and root templates.
+
+For compatibility, legacy top-level `templates` and `base_template` fields are still accepted and migrated to the directory-based template storage. The legacy `base_template` field becomes `_base`.
 
 ## Accounts
 

@@ -188,7 +188,6 @@ impl Component for FooterButton {
 						.into_element(),
 					)
 				}
-				ConfigKind::BaseTemplate => None,
 			}
 		} else {
 			None
@@ -235,7 +234,7 @@ impl Component for FooterButton {
 						kill_instance.mutate((info.id.clone(), None));
 					}
 				},
-				ConfigKind::Template | ConfigKind::BaseTemplate => {
+				ConfigKind::Template => {
 					if is_non_editable_template {
 						return;
 					}
@@ -365,7 +364,7 @@ impl FooterItem {
 				InstanceRunState::Running => "stop",
 			},
 			Self::InstanceOrTemplate(InstanceItemInfo {
-				ty: ConfigKind::Template | ConfigKind::BaseTemplate,
+				ty: ConfigKind::Template,
 				..
 			}) => "properties",
 			Self::InstallPackage(..) => "download",
@@ -383,7 +382,7 @@ impl FooterItem {
 				InstanceRunState::Running => "Kill",
 			},
 			Self::InstanceOrTemplate(InstanceItemInfo {
-				ty: ConfigKind::Template | ConfigKind::BaseTemplate,
+				ty: ConfigKind::Template,
 				..
 			}) => "Edit",
 			Self::InstallPackage(..) => "Install",

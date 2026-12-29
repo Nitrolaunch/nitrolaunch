@@ -1170,7 +1170,7 @@ def_hook!(
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AddInstanceConfigControlsArg {
-	/// ID of the object. None if this is a new config or the base template.
+	/// ID of the object. None if this is a new config.
 	pub id: Option<String>,
 	/// Kind of object we are getting schema for
 	pub kind: ConfigKind,

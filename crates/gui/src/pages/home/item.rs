@@ -195,7 +195,7 @@ impl Component for InstanceListItem {
 							.write()
 							.navigate(Page::Instance(info.id.clone()));
 					}
-					ConfigKind::Template | ConfigKind::BaseTemplate => {
+					ConfigKind::Template => {
 						front_state2
 							.write()
 							.set_modal(Some(ModalType::Configuration(info.get_config_item())));

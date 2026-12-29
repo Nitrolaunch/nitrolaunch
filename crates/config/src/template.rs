@@ -17,7 +17,7 @@ use crate::package::add_or_update_package_config;
 use super::instance::InstanceConfig;
 use super::package::PackageConfigDeser;
 
-/// ID for the base template, which is used as a parent for all templates
+/// Reserved template ID for the implicit global defaults template
 pub static BASE_TEMPLATE_ID: &str = "_base";
 
 /// Configuration for a template
@@ -363,6 +363,7 @@ pub fn consolidate_template_configs(
 				if let Some(base_template) =
 					templates.get(&TemplateID::from(BASE_TEMPLATE_ID.to_string()))
 					&& !template.instance.is_remote
+					&& **id != *BASE_TEMPLATE_ID
 				{
 					let overlay = template;
 					template = (*base_template).clone();
@@ -406,7 +407,7 @@ impl InstanceConfig {
 		&mut self,
 		templates: &HashMap<TemplateID, &TemplateConfig>,
 	) -> anyhow::Result<Self> {
-		let templates: anyhow::Result<Vec<_>> = self
+		let inherited_templates: anyhow::Result<Vec<_>> = self
 			.from
 			.iter()
 			.map(|x| {
@@ -416,11 +417,15 @@ impl InstanceConfig {
 					.with_context(|| format!("Derived template '{x}' does not exist"))
 			})
 			.collect();
-		let templates = templates?;
+		let mut inherited_templates = inherited_templates?;
+		if let Some(base_template) = templates.get(&TemplateID::from(BASE_TEMPLATE_ID.to_string()))
+		{
+			inherited_templates.insert(0, *base_template);
+		}
 
 		// Merge with the template
 		let mut config = self.clone();
-		for template in &templates {
+		for template in &inherited_templates {
 			let mut template_config = template.instance.clone();
 			template_config.merge(config);
 			config = template_config;
@@ -429,12 +434,12 @@ impl InstanceConfig {
 		let side = config.side.context("Instance type was not specified")?;
 
 		// Consolidate all of the package configs into the instance package config list
-		let packages = consolidate_package_configs(&templates, &config, side);
+		let packages = consolidate_package_configs(&inherited_templates, &config, side);
 
 		config.packages = packages.clone();
 
 		// Loader
-		let template_loaders = templates.iter().fold(
+		let template_loaders = inherited_templates.iter().fold(
 			TemplateLoaderConfiguration::default(),
 			|mut acc, template| {
 				acc.merge(&template.loader);

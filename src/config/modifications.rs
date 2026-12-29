@@ -2,7 +2,7 @@ use anyhow::{Context, anyhow, bail};
 use nitro_config::ConfigDeser;
 use nitro_config::instance::InstanceConfig;
 use nitro_config::package::add_or_update_package_config;
-use nitro_config::template::TemplateConfig;
+use nitro_config::template::{BASE_TEMPLATE_ID, TemplateConfig};
 use nitro_config::{account::AccountConfig, package::PackageConfigDeser};
 use nitro_core::io::json_to_file_pretty;
 use nitro_plugin::hook::hooks::{
@@ -110,7 +110,9 @@ pub async fn apply_modifications(
 			adds_new = true;
 		}
 		if let ConfigModification::AddTemplate(id, ..) = &modification {
-			if Template::exists(&paths.config.join("templates"), id) {
+			if config.templates.contains_key(id)
+				|| Template::exists(&paths.config.join("templates"), id)
+			{
 				bail!("Template {id} already exists");
 			}
 			adds_new = true;
@@ -168,6 +170,13 @@ pub async fn apply_modifications(
 					if let Some(result) = result {
 						result.result(o).await?;
 					}
+				} else if adds_new {
+					Template::from_config(
+						template_id.clone(),
+						template,
+						Template::get_path(&paths.config.join("templates"), &template_id),
+					)
+					.save()?;
 				} else {
 					Template::edit(&paths.config.join("templates"), &template_id, template)?;
 				}
@@ -186,7 +195,13 @@ pub async fn apply_modifications(
 				config.instances.remove(&instance);
 			}
 			ConfigModification::RemoveTemplate(template) => {
+				if *template == *BASE_TEMPLATE_ID {
+					bail!("The base template cannot be deleted");
+				}
 				Template::delete(&paths.config.join("templates"), &template)?;
+				config
+					.templates
+					.remove(&TemplateID::from(template.to_string()));
 			}
 		};
 	}
@@ -204,8 +219,10 @@ pub async fn apply_modifications_and_write(
 	apply_modifications(config, modifications, paths, plugins, o).await?;
 	let path = Config::get_path(paths);
 	// Backup the contents first
-	std::fs::copy(&path, paths.config.join("nitro_write_backup.json"))
-		.context("Failed to backup config")?;
+	if path.exists() {
+		std::fs::copy(&path, paths.config.join("nitro_write_backup.json"))
+			.context("Failed to backup config")?;
+	}
 	json_to_file_pretty(path, config).context("Failed to write modified configuration")?;
 
 	Ok(())

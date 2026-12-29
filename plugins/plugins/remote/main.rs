@@ -11,7 +11,10 @@ use nitro_plugin::{
 };
 use nitro_shared::output::{MessageContents, MessageLevel, NitroOutput, Simple};
 use nitrolaunch::{
-	config_crate::instance::{InstanceConfig, LaunchMode, QuickPlay},
+	config_crate::{
+		instance::{InstanceConfig, LaunchMode, QuickPlay},
+		template::BASE_TEMPLATE_ID,
+	},
 	io::paths::Paths,
 };
 use serde::{Deserialize, Serialize};
@@ -26,8 +29,6 @@ use crate::{
 mod client;
 mod output;
 mod server;
-
-static BASE_TEMPLATE_ID: &str = "base_template";
 
 fn main() -> anyhow::Result<()> {
 	let _ = rustls::crypto::ring::default_provider().install_default();
@@ -87,9 +88,7 @@ fn main() -> anyhow::Result<()> {
 				}
 			};
 
-			let it = std::iter::once((BASE_TEMPLATE_ID.into(), data.base_template))
-				.chain(data.templates);
-			out.extend(it.map(|(id, mut config)| {
+			out.extend(data.templates.into_iter().map(|(id, mut config)| {
 				process_instance_config(&mut config.instance, &remote.id, id == BASE_TEMPLATE_ID);
 				(process_id(&id, &remote.id).into(), config)
 			}));
@@ -218,13 +217,9 @@ fn main() -> anyhow::Result<()> {
 		let runtime = Runtime::new()?;
 		runtime
 			.block_on(async move {
-				if template_id == BASE_TEMPLATE_ID {
-					client.configure_base_template(&dir, &arg.config).await
-				} else {
-					client
-						.configure_template(&dir, &template_id, &arg.config)
-						.await
-				}
+				client
+					.configure_template(&dir, &template_id, &arg.config)
+					.await
 			})
 			.context("Failed to configure template on remote")?;
 

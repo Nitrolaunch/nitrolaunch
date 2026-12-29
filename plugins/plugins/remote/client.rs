@@ -85,7 +85,7 @@ impl RemoteClient {
 		Ok(self.client.get().unwrap())
 	}
 
-	/// Fetches instances, templates, and the base template from the remote. If force is not specified, the cache will always be used.
+	/// Fetches instances and templates from the remote. If force is not specified, the cache will always be used.
 	pub async fn sync(&self, force: bool) -> anyhow::Result<SyncResponse> {
 		let path = get_sync_cache_path(&self.remote_dir);
 
@@ -196,34 +196,6 @@ impl RemoteClient {
 		if let Ok(mut data) = json_from_file::<SyncResponse>(path.clone()) {
 			data.templates
 				.insert(id.to_string(), template_config.clone());
-			let _ = json_to_file(path, &data);
-		}
-
-		Ok(())
-	}
-
-	/// Configures the base template on the remote server
-	pub async fn configure_base_template(
-		&self,
-		dir: &Path,
-		template_config: &TemplateConfig,
-	) -> anyhow::Result<()> {
-		let client = self.client().await?;
-		let body = serde_json::to_string(template_config)
-			.context("Failed to serialize template config")?;
-		post(
-			"base_template/configure",
-			Some(body),
-			&self.settings,
-			&client,
-		)
-		.await?;
-
-		// Update cache
-		let remote_dir = get_remote_data_dir(dir, &self.settings.id);
-		let path = get_sync_cache_path(&remote_dir);
-		if let Ok(mut data) = json_from_file::<SyncResponse>(path.clone()) {
-			data.base_template = template_config.clone();
 			let _ = json_to_file(path, &data);
 		}
 

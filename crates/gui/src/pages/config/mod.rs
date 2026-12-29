@@ -22,7 +22,10 @@ use itertools::Itertools;
 use nitrolaunch::{
 	config_crate::{
 		ConfigKind,
-		template::{TemplateConfig, TemplateLoaderConfiguration, TemplatePackageConfiguration},
+		template::{
+			BASE_TEMPLATE_ID, TemplateConfig, TemplateLoaderConfiguration,
+			TemplatePackageConfiguration,
+		},
 	},
 	core::util::versions::MinecraftVersion,
 	shared::{
@@ -82,10 +85,12 @@ impl Component for ConfigPage {
 					None => "Creating new instance".into(),
 				},
 				ConfigKind::Template => match &item.id {
+					Some(id) if id.as_str() == BASE_TEMPLATE_ID => {
+						"Configuring base template".into()
+					}
 					Some(id) => format!("Configuring template {id}"),
 					None => "Creating new template".into(),
 				},
-				ConfigKind::BaseTemplate => "Configuring base template".into(),
 			},
 			None => "".into(),
 		};
@@ -389,7 +394,7 @@ impl ConfigState {
 		);
 		self.packages.set(match self.ty {
 			ConfigKind::Instance => TemplatePackageConfiguration::Simple(config.instance.packages),
-			ConfigKind::Template | ConfigKind::BaseTemplate => config.packages,
+			ConfigKind::Template => config.packages,
 		});
 		self.modpack.set_if_modified(config.instance.modpack);
 
@@ -414,7 +419,7 @@ impl ConfigState {
 
 	pub fn apply(&mut self) -> Result<TemplateConfig, ConfigError> {
 		let mut config = (*self.original_config.peek().0).clone();
-		if self.id.peek().is_empty() && self.ty != ConfigKind::BaseTemplate {
+		if self.id.peek().is_empty() {
 			return Err(ConfigError::IdMissing);
 		}
 		let final_version = final_value_owned(
@@ -422,10 +427,7 @@ impl ConfigState {
 			&self.parent_configs.peek().0,
 			|x| x.instance.version.as_ref().map(|x| to_string_json(&x)),
 		);
-		if final_version.is_none()
-			&& self.ty != ConfigKind::Template
-			&& self.ty != ConfigKind::BaseTemplate
-		{
+		if final_version.is_none() && self.ty != ConfigKind::Template {
 			return Err(ConfigError::VersionMissing);
 		}
 
@@ -465,7 +467,7 @@ impl ConfigState {
 					),
 				};
 			}
-			ConfigKind::Template | ConfigKind::BaseTemplate => {
+			ConfigKind::Template => {
 				config.loader = TemplateLoaderConfiguration::default();
 				let new_config = TemplateLoaderConfiguration::Full {
 					client: format_loader(
@@ -492,7 +494,7 @@ impl ConfigState {
 			ConfigKind::Instance => {
 				config.instance.packages = self.packages.peek().iter_global().cloned().collect();
 			}
-			ConfigKind::Template | ConfigKind::BaseTemplate => {
+			ConfigKind::Template => {
 				config.packages = self.packages.peek().cloned();
 			}
 		}
@@ -564,8 +566,6 @@ impl ConfigState {
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ConfiguredItem {
 	/// The ID of what is being configured.
-	///
-	/// If it is empty, then either we are creating a new instance / template, or we are configuring the base template.
 	pub id: Option<String>,
 	pub ty: ConfigKind,
 	/// Whether this is a new item

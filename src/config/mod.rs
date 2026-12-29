@@ -22,7 +22,6 @@ use crate::plugin::context::NitroPluginContext;
 use crate::template::{Template, load_templates};
 use anyhow::Context;
 use nitro_config::ConfigDeser;
-use nitro_config::template::TemplateConfig;
 use nitro_config::template::consolidate_template_configs;
 use nitro_core::NitroCore;
 use nitro_core::account::AccountManager;
@@ -57,8 +56,6 @@ pub struct Config {
 	pub instances: HashMap<InstanceID, Instance>,
 	/// Templates
 	pub templates: HashMap<TemplateID, Template>,
-	/// The globally applied template
-	pub base_template: TemplateConfig,
 	/// Named groups of instances
 	pub instance_groups: HashMap<Arc<str>, Vec<InstanceID>>,
 	/// The registry of packages. Will include packages that are configured when created this way
@@ -120,10 +117,6 @@ impl Config {
 
 		let packages = PkgRegistry::new(repositories, &plugins);
 
-		if show_warnings {
-			check_configured_packages(&config.instances, &config.templates, o);
-		}
-
 		// Accounts
 		for (account_id, account_config) in config.accounts.iter() {
 			if !is_valid_identifier(account_id) {
@@ -169,6 +162,14 @@ impl Config {
 				HashMap::new()
 			}
 		};
+
+		if show_warnings {
+			let template_configs = templates
+				.iter()
+				.map(|(id, template)| (id.clone(), template.original_config().clone()))
+				.collect();
+			check_configured_packages(&config.instances, &template_configs, o);
+		}
 
 		// Add instances from plugins
 		let arg = AddInstancesArg {};
@@ -344,7 +345,6 @@ impl Config {
 			accounts,
 			instances,
 			templates,
-			base_template: config.base_template.unwrap_or_default(),
 			instance_groups: config.instance_groups,
 			packages: Arc::new(packages),
 			plugins,

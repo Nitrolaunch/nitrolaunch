@@ -319,25 +319,6 @@ async fn handle_inner(
 				Ok(ise())
 			}
 		}
-	} else if path == "/base_template/configure" && method == Method::POST {
-		if let Some(response) = state.settings.check_key_header(key, KeyPermission::Edit) {
-			return Ok(response);
-		}
-		let body = req
-			.into_body()
-			.collect()
-			.await
-			.context("Failed to collect body")?;
-		let Ok(request) = serde_json::from_slice::<TemplateConfig>(&body.to_bytes()) else {
-			return Ok(invalid_request());
-		};
-		match configure_base_template(state, request).await {
-			Ok(response) => Ok(response),
-			Err(e) => {
-				o.display(MessageContents::Error(format!("{e:?}")));
-				Ok(ise())
-			}
-		}
 	} else if path.starts_with("/instances/") && method == Method::DELETE {
 		if let Some(response) = state.settings.check_key_header(key, KeyPermission::Delete) {
 			return Ok(response);
@@ -474,11 +455,9 @@ async fn sync(mut state: State) -> anyhow::Result<Response<Full<Bytes>>> {
 		.iter()
 		.map(|(id, template)| (id.to_string(), template.original_config().clone()))
 		.collect::<HashMap<_, _>>();
-	let base_template = config.base_template.clone();
 	let response = SyncResponse {
 		instances,
 		templates,
-		base_template,
 	};
 
 	json_response(&response)
@@ -718,27 +697,6 @@ async fn configure_template(
 	apply_modifications_and_write(
 		&mut raw_config,
 		vec![modification],
-		&state.paths,
-		&state.plugins,
-		&mut state.o,
-	)
-	.await?;
-
-	Response::builder()
-		.status(200)
-		.body(Full::new(Bytes::from("OK")))
-		.context("Failed to build response")
-}
-
-async fn configure_base_template(
-	mut state: State,
-	template_config: TemplateConfig,
-) -> anyhow::Result<Response<Full<Bytes>>> {
-	let mut raw_config = state.raw_config().await?;
-	raw_config.base_template = Some(template_config);
-	apply_modifications_and_write(
-		&mut raw_config,
-		vec![],
 		&state.paths,
 		&state.plugins,
 		&mut state.o,
@@ -1079,7 +1037,6 @@ impl Display for KeyPermission {
 pub struct SyncResponse {
 	pub instances: HashMap<String, InstanceConfig>,
 	pub templates: HashMap<String, TemplateConfig>,
-	pub base_template: TemplateConfig,
 }
 
 #[derive(Serialize, Deserialize)]
