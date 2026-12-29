@@ -15,12 +15,12 @@ use nitro_plugin::{
 		output::WASMPluginOutput,
 		sys::{get_current_dir, get_data_dir},
 	},
-	control::{Control, ControlSchema},
 	hook::hooks::{Popup, PopupButton},
 	nitro_wasm_plugin,
 };
 use nitro_shared::{
 	NitroIcon, Side,
+	control::{Control, ControlSchema},
 	id::InstanceID,
 	minecraft::AddonKind,
 	output::{MessageContents, NitroOutput},
