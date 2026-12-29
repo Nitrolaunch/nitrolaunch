@@ -18,7 +18,7 @@ use super::instance::InstanceConfig;
 use super::package::PackageConfigDeser;
 
 /// Reserved template ID for the implicit global defaults template
-pub static BASE_TEMPLATE_ID: &str = "_base";
+pub static BASE_TEMPLATE_ID: &str = "base";
 
 /// Configuration for a template
 #[derive(Deserialize, Serialize, Clone, Default, PartialEq, Debug)]
