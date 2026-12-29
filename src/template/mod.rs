@@ -344,7 +344,7 @@ pub async fn discover_components(
 			Ok(Vec::new())
 		}
 	} else {
-		builtin::discover_builtin_components(&format.id, path, instance_dir)
+		builtin::discover_builtin_components(&format.id, path, instance_dir).await
 	}
 }
 

@@ -489,6 +489,11 @@ pub trait ComponentFormatImpl: Send + Sync {
 
 	// Secondary methods that use primary ones
 
+	/// Determines whether pretemplate data should be saved for an existing component.
+	fn should_save_pretemplate(&self, _merge_mode: ComponentMergeMode, _data: &Self::Data) -> bool {
+		true
+	}
+
 	/// Checks if a component exists in the instance directory at the given path
 	async fn exists_in_instance(&self, path: &str, instance_dir: &Path) -> anyhow::Result<bool> {
 		self.read_instance(path, instance_dir)
@@ -655,7 +660,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 		self.check_path(path)?;
 
 		match merge_mode {
-			ComponentMergeMode::Replace | ComponentMergeMode::Skip => {
+			ComponentMergeMode::Replace => {
 				let Some(current_data) = self.read_instance(path, instance_dir).await? else {
 					return Ok(());
 				};
@@ -694,7 +699,9 @@ pub trait ComponentFormatImpl: Send + Sync {
 					)
 					.await;
 			}
-			ComponentMergeMode::MergeUnder | ComponentMergeMode::MergeOver => {}
+			ComponentMergeMode::Skip
+			| ComponentMergeMode::MergeUnder
+			| ComponentMergeMode::MergeOver => {}
 			ComponentMergeMode::Append | ComponentMergeMode::Prepend => {
 				bail!(
 					"Unsupported merge mode for component removal: {:?}",
@@ -734,7 +741,11 @@ pub trait ComponentFormatImpl: Send + Sync {
 			.data
 			.as_ref()
 			.with_context(|| format!("Component data not populated for path: {path}"))?;
-		if merge_mode == ComponentMergeMode::MergeUnder && pretemplate_subcomponent.is_some() {
+		if matches!(
+			merge_mode,
+			ComponentMergeMode::Skip | ComponentMergeMode::MergeUnder
+		) && pretemplate_subcomponent.is_some()
+		{
 			return Ok(());
 		}
 		let template_hash = self.hash_data(data).await;
@@ -889,9 +900,15 @@ pub trait ComponentFormatImpl: Send + Sync {
 			}
 			ComponentApplyMode::Restore => {
 				let merge_mode = component.merge_mode.unwrap_or(Self::DEFAULT_MERGE_MODE);
-				let exists = self.exists_in_instance(&component.path, dest_dir).await?;
-				let pretemplate_hash = if merge_mode == ComponentMergeMode::Skip {
-					exists.then(|| SKIPPED_HASH.to_string())
+				let existing_data = self.read_instance(&component.path, dest_dir).await?;
+				let exists = existing_data.is_some();
+				let skip_pretemplate = merge_mode == ComponentMergeMode::Skip
+					|| (merge_mode == ComponentMergeMode::MergeUnder
+						&& existing_data
+							.as_ref()
+							.is_some_and(|data| !self.should_save_pretemplate(merge_mode, data)));
+				let pretemplate_hash = if skip_pretemplate && exists {
+					Some(SKIPPED_HASH.to_string())
 				} else if exists {
 					Some(self.save(component, dest_dir, src_dir).await?)
 				} else {
@@ -940,16 +957,15 @@ pub trait ComponentFormatImpl: Send + Sync {
 					return self
 						.remove_instance(&component.path, None, merge_mode, None, dest_dir)
 						.await;
-				} else if component.hash == SKIPPED_HASH
-					|| pretemplate_component
-						.is_some_and(|pretemplate| pretemplate.hash == SKIPPED_HASH)
-				{
+				} else if component.hash == SKIPPED_HASH {
 					return Ok(());
 				}
 
 				let template_data = if matches!(
 					merge_mode,
-					ComponentMergeMode::MergeUnder | ComponentMergeMode::MergeOver
+					ComponentMergeMode::MergeUnder
+						| ComponentMergeMode::MergeOver
+						| ComponentMergeMode::Skip
 				) {
 					Some(
 						self.read_storage(&component.hash, storage_dir)
@@ -965,16 +981,20 @@ pub trait ComponentFormatImpl: Send + Sync {
 					None
 				};
 				let pretemplate_data = if let Some(pretemplate) = pretemplate_component {
-					Some(
-						self.read_storage(&pretemplate.hash, storage_dir)
-							.await?
-							.with_context(|| {
-								format!(
-									"Pretemplate data not found in storage for hash: {}",
-									pretemplate.hash
-								)
-							})?,
-					)
+					if pretemplate.hash == SKIPPED_HASH {
+						None
+					} else {
+						Some(
+							self.read_storage(&pretemplate.hash, storage_dir)
+								.await?
+								.with_context(|| {
+									format!(
+										"Pretemplate data not found in storage for hash: {}",
+										pretemplate.hash
+									)
+								})?,
+						)
+					}
 				} else {
 					None
 				};
@@ -1045,7 +1065,6 @@ pub trait ComponentFormatImpl: Send + Sync {
 		subpath: &str,
 		edit: ComponentEdit,
 		location: ComponentLocation,
-		storage_dir: &Path,
 		dest_dir: &Path,
 		is_still_used: bool,
 	) -> anyhow::Result<Option<TemplateComponent>> {
@@ -1057,7 +1076,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				Ok(None)
 			}
 			ComponentLocation::Storage => {
-				self.edit_storage(component, subpath, edit, storage_dir, is_still_used)
+				self.edit_storage(component, subpath, edit, dest_dir, is_still_used)
 					.await
 			}
 		}
