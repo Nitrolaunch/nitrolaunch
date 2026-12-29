@@ -1,8 +1,8 @@
 use std::{rc::Rc, sync::Arc};
 
-use nitrolaunch::{
-	plugin_crate::control::{Control, ControlSchema, ControlledConfig},
-	shared::{NitroIcon, Side},
+use nitrolaunch::shared::{
+	NitroIcon, Side,
+	control::{Control, ControlSchema, ControlledConfig},
 };
 use serde_json::Value;
 

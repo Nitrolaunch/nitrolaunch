@@ -3,10 +3,9 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
-	DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentEditMode, ComponentInfo,
+	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
 use crate::template::builtin::structured::{

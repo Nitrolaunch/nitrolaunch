@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 
 use nitrolaunch::{
-	instance_crate::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode},
-	plugin_crate::hook::hooks::{ComponentContents, ComponentEdit},
+	instance_crate::template::{
+		ComponentApplyMode, ComponentContents, ComponentEdit, ComponentLocation, ComponentMergeMode,
+	},
 	shared::id::TemplateID,
-	template::Template,
-	template::builtin::{
-		apply_builtin_component, edit_component, get_component_contents, remove_builtin_component,
+	template::{
+		Template,
+		builtin::{
+			apply_builtin_component, edit_component, get_component_contents,
+			remove_builtin_component,
+		},
 	},
 };
 

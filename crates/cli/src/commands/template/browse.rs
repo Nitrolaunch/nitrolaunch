@@ -6,15 +6,11 @@ use nitrolaunch::{
 	config::Config,
 	config_crate::instance::InstanceConfig,
 	instance_crate::template::{
-		ComponentEditMode, ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode,
-		DiscoveredComponent, TemplateComponent,
+		ComponentContents, ComponentEdit, ComponentEditMode, ComponentFormat, ComponentInfo,
+		ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 	},
 	io::paths::Paths,
-	plugin_crate::{
-		control::Control,
-		hook::hooks::{ComponentContents, ComponentEdit},
-	},
-	shared::{id::TemplateID, output::NoOp},
+	shared::{control::Control, id::TemplateID, output::NoOp},
 	template::{Template, edit_component, get_component_contents, load_formats},
 };
 use ratatui::{

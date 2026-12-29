@@ -3,13 +3,16 @@ use std::{collections::HashMap, path::PathBuf};
 use anyhow::Context;
 use nitrolaunch::{
 	instance_crate::template::{
-		ComponentApplyMode, ComponentLocation, ComponentMergeMode, TemplateComponent,
+		ComponentApplyMode, ComponentContents, ComponentEdit, ComponentLocation,
+		ComponentMergeMode, TemplateComponent,
 	},
-	plugin_crate::hook::hooks::{ComponentContents, ComponentEdit},
 	shared::id::TemplateID,
-	template::Template,
-	template::builtin::{
-		apply_builtin_component, edit_component, get_component_contents, remove_builtin_component,
+	template::{
+		Template,
+		builtin::{
+			apply_builtin_component, edit_component, get_component_contents,
+			remove_builtin_component,
+		},
 	},
 };
 use serde_json::{Value, json};

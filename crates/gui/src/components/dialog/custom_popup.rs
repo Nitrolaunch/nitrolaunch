@@ -1,4 +1,4 @@
-use nitrolaunch::plugin_crate::{control::ControlledConfig, hook::hooks::Popup};
+use nitrolaunch::{plugin_crate::hook::hooks::Popup, shared::control::ControlledConfig};
 
 use crate::{
 	components::{

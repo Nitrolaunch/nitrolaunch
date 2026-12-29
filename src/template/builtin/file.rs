@@ -8,10 +8,9 @@ use std::{
 use anyhow::{Context, bail};
 use nitro_core::io::files::{create_leading_dirs, create_leading_dirs_async};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode,
-	DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentEditMode, ComponentInfo,
+	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
-use nitro_plugin::hook::hooks::{ComponentContents, ComponentEdit};
 use nitro_shared::{NitroIcon, io::check_path, java_args::MemoryNum};
 use tar::Archive;
 

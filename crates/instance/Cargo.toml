@@ -33,3 +33,6 @@ nitro_shared = { workspace = true }
 nitro_net = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 zip = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }

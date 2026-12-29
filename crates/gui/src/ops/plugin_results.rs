@@ -3,17 +3,14 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context, bail};
 use nitrolaunch::{
 	config_crate::ConfigKind,
-	plugin_crate::{
-		control::Control,
-		hook::hooks::{
-			AccountTypeInfo, AddAccountTypes, AddDropdownButtons, AddInstanceConfigControls,
-			AddInstanceConfigControlsArg, AddJavaTypes, AddPluginConfigControls,
-			AddSupportedLoaders, CustomAction, CustomActionArg, DropdownButton,
-			DropdownButtonLocation, GetLoaderVersions, GetLoaderVersionsArg, GetPopup, GetPopupArg,
-			JavaTypeInfo,
-		},
+	plugin_crate::hook::hooks::{
+		AccountTypeInfo, AddAccountTypes, AddDropdownButtons, AddInstanceConfigControls,
+		AddInstanceConfigControlsArg, AddJavaTypes, AddPluginConfigControls, AddSupportedLoaders,
+		CustomAction, CustomActionArg, DropdownButton, DropdownButtonLocation, GetLoaderVersions,
+		GetLoaderVersionsArg, GetPopup, GetPopupArg, JavaTypeInfo,
 	},
 	shared::{
+		control::Control,
 		loaders::Loader,
 		output::{MessageContents, NitroOutput, NoOp},
 	},
