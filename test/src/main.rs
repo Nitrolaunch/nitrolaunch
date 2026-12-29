@@ -39,6 +39,8 @@ async fn main() -> ExitCode {
 	run_test!(template::apply_updates_component_contents);
 	run_test!(template::apply_updates_component_path);
 	run_test!(template::apply_updates_component_merge_mode);
+	run_test!(template::file_component_hash_is_stable);
+	run_test!(template::directory_component_hash_is_stable);
 	run_test!(template::file_merge_under_existing);
 	run_test!(template::file_merge_under_missing);
 	run_test!(template::file_remove_empty_hash);
@@ -48,6 +50,7 @@ async fn main() -> ExitCode {
 	run_test!(template::file_replace_missing);
 	run_test!(template::file_skip_existing);
 	run_test!(template::file_skip_missing);
+	run_test!(template::json_component_hash_is_stable);
 	run_test!(template::json_merge_under_existing);
 	run_test!(template::json_merge_under_missing);
 	run_test!(template::json_remove_empty_hash);
