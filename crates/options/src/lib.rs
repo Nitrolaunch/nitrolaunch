@@ -7,6 +7,8 @@
 
 /// Options management for the client
 pub mod client;
+/// Options definitions for both client and server
+pub mod definition;
 /// Common utilties for reading and parsing options-related files
 mod read;
 /// Options management for the server

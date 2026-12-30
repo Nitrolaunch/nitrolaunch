@@ -1,7 +1,7 @@
 /// Writing to the options.txt file
 mod file;
 /// Dealing with configured keybinds
-mod keybinds;
+pub(crate) mod keybinds;
 
 pub use file::create_keys;
 pub use file::read_options_txt;
