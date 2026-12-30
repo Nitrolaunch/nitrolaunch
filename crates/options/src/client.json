@@ -1,0 +1,2768 @@
+[
+	{
+		"id": "control.auto_jump",
+		"name": "Auto Jump",
+		"description": "Automatic jumping while moving into obstacles",
+		"icon": "man_run",
+		"section": "control",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "autoJump"
+			}
+		]
+	},
+	{
+		"id": "realms_notifications",
+		"name": "Realms Notifications",
+		"section": "client",
+		"icon": "notification",
+		"description": "Visibility of notifications for Minecraft Realms",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "realmsNotifications"
+			}
+		]
+	},
+	{
+		"id": "reduced_debug_info",
+		"name": "Reduced Debug Info",
+		"section": "client",
+		"icon": "info",
+		"description": "Reduced the information shown on the debug screen",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "reducedDebugInfo"
+			}
+		]
+	},
+	{
+		"id": "skip_multiplayer_warning",
+		"name": "Skip Multiplayer Warning",
+		"section": "client",
+		"icon": "connections",
+		"description": "Multiplayer safety warning suppression",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "skipMultiplayerWarning",
+				"version": "1.15.2-pre1+"
+			}
+		]
+	},
+	{
+		"id": "skip_realms_32_bit_warning",
+		"name": "Skip Realms 32-bit Warning",
+		"section": "client",
+		"icon": "warning",
+		"description": "32-bit Realms warning suppression",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "skipRealms32bitWarning",
+				"version": "1.18.2-pre1+"
+			}
+		]
+	},
+	{
+		"id": "hide_bundle_tutorial",
+		"name": "Hide Bundle Tutorial",
+		"section": "client",
+		"icon": "box",
+		"description": "Visibility of the bundle tutorial prompt",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hideBundleTutorial"
+			}
+		]
+	},
+	{
+		"id": "joined_server",
+		"name": "Joined Server Before",
+		"section": "client",
+		"icon": "server",
+		"description": "Record of whether the multiplayer screen has been opened before",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "joinedFirstServer",
+				"version": "1.16.4-rc1+"
+			}
+		]
+	},
+	{
+		"id": "sync_chunk_writes",
+		"name": "Sync Chunk Writes",
+		"section": "client",
+		"icon": "refresh",
+		"description": "Synchronous chunk writes to disk",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "syncChunkWrites"
+			}
+		]
+	},
+	{
+		"id": "use_native_transport",
+		"name": "Use Native Transport",
+		"section": "client",
+		"icon": "connections",
+		"description": "Use of native network transport when available",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "useNativeTransport"
+			}
+		]
+	},
+	{
+		"id": "held_item_tooltips",
+		"name": "Held Item Tooltips",
+		"section": "client",
+		"icon": "info",
+		"description": "Visibility of tooltips for the held item",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "heldItemTooltips",
+				"version": "12w50a..1.19.4"
+			}
+		]
+	},
+	{
+		"id": "advanced_item_tooltips",
+		"name": "Advanced Item Tooltips",
+		"section": "client",
+		"icon": "info",
+		"description": "Visibility of advanced item information in tooltips",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "advancedItemTooltips"
+			}
+		]
+	},
+	{
+		"id": "hide_matched_names",
+		"name": "Hide Matched Names",
+		"section": "client",
+		"icon": "multiple_users",
+		"description": "Visibility of names matched by the social interactions screen",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hideMatchedNames",
+				"version": "1.16.4-rc1+"
+			}
+		]
+	},
+	{
+		"id": "pause_on_lost_focus",
+		"name": "Pause On Lost Focus",
+		"section": "client",
+		"icon": "stop",
+		"description": "Pause behavior the game when its window loses focus",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "pauseOnLostFocus"
+			}
+		]
+	},
+	{
+		"id": "hide_server_address",
+		"name": "Hide Server Address",
+		"section": "client",
+		"icon": "server",
+		"description": "Connected server address visibility in screenshots",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hideServerAddress"
+			}
+		]
+	},
+	{
+		"id": "show_autosave_indicator",
+		"name": "Show Autosave Indicator",
+		"section": "client",
+		"icon": "file",
+		"description": "Visibility of the world autosave indicator",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "showAutosaveIndicator",
+				"version": "21w42a+"
+			}
+		]
+	},
+	{
+		"id": "allow_server_listing",
+		"name": "Allow Server Listing",
+		"section": "client",
+		"icon": "globe",
+		"description": "Permission for the game to list this client on servers",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "allowServerListing",
+				"version": "1.18-pre2+"
+			}
+		]
+	},
+	{
+		"id": "snooper_enabled",
+		"name": "Allow Snooper / Telemetry",
+		"section": "client",
+		"icon": "graph",
+		"description": "Permission for the legacy snooper telemetry option",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "snooperEnabled",
+				"version": "21w43a-"
+			}
+		]
+	},
+	{
+		"id": "difficulty",
+		"name": "Difficulty",
+		"section": "client",
+		"icon": "sword",
+		"description": "Client-side difficulty",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "peaceful",
+					"name": "Peaceful"
+				},
+				{
+					"id": "easy",
+					"name": "Easy"
+				},
+				{
+					"id": "normal",
+					"name": "Normal"
+				},
+				{
+					"id": "hard",
+					"name": "Hard"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "difficulty",
+				"codec": {
+					"mapping": {
+						"0": "peaceful",
+						"1": "easy",
+						"2": "normal",
+						"3": "hard"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "log_level",
+		"name": "Log Level",
+		"section": "client",
+		"icon": "audio",
+		"description": "Legacy OpenGL debug verbosity",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "none",
+					"name": "None"
+				},
+				{
+					"id": "high",
+					"name": "High"
+				},
+				{
+					"id": "medium",
+					"name": "Medium"
+				},
+				{
+					"id": "low",
+					"name": "Low"
+				},
+				{
+					"id": "notification",
+					"name": "Notification"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "glDebugVerbosity",
+				"version": "1.13-pre2+",
+				"codec": {
+					"mapping": {
+						"0": "none",
+						"1": "high",
+						"2": "medium",
+						"3": "low",
+						"4": "notification"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "main_hand",
+		"name": "Main Hand",
+		"section": "client",
+		"icon": "user",
+		"description": "The player's main hand",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "left",
+					"name": "Left"
+				},
+				{
+					"id": "right",
+					"name": "Right"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "mainHand"
+			}
+		]
+	},
+	{
+		"id": "tutorial_step",
+		"name": "Tutorial Step",
+		"section": "client",
+		"icon": "book",
+		"description": "Current in-game tutorial step",
+		"schema": {
+			"type": "choice",
+			"dropdown": true,
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "none",
+					"name": "None"
+				},
+				{
+					"id": "movement",
+					"name": "Movement"
+				},
+				{
+					"id": "find_tree",
+					"name": "Find Tree"
+				},
+				{
+					"id": "punch_tree",
+					"name": "Punch Tree"
+				},
+				{
+					"id": "open_inventory",
+					"name": "Open Inventory"
+				},
+				{
+					"id": "craft_planks",
+					"name": "Craft Planks"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "tutorialStep",
+				"version": "17w06a+"
+			}
+		]
+	},
+	{
+		"id": "language",
+		"name": "Language",
+		"section": "client",
+		"icon": "language",
+		"description": "The game language code",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "lang",
+				"codec": "raw_string"
+			}
+		]
+	},
+	{
+		"id": "resource_packs",
+		"name": "Resource Packs",
+		"section": "client",
+		"icon": "palette",
+		"description": "Enabled resource pack identifiers",
+		"schema": {
+			"type": "string_list"
+		},
+		"mappings": [
+			{
+				"key": "resourcePacks"
+			}
+		]
+	},
+	{
+		"id": "control.discrete_mouse_scroll",
+		"name": "Discrete Mouse Scroll",
+		"section": "control",
+		"icon": "cycle",
+		"description": "Use of discrete mouse-wheel scrolling",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "discrete_mouse_scroll"
+			}
+		]
+	},
+	{
+		"id": "control.invert_mouse_y",
+		"name": "Invert Mouse Y",
+		"section": "control",
+		"icon": "man_walk",
+		"description": "Inversion of vertical mouse movement",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "invertYMouse"
+			}
+		]
+	},
+	{
+		"id": "control.enable_touchscreen",
+		"name": "Enable Touchscreen",
+		"section": "control",
+		"icon": "controller",
+		"description": "Availability of touchscreen controls",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "touchscreen"
+			}
+		]
+	},
+	{
+		"id": "control.toggle_sprint",
+		"name": "Toggle Sprint",
+		"section": "control",
+		"icon": "man_run",
+		"description": "Use of toggle behavior for sprinting",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "toggleSprint"
+			}
+		]
+	},
+	{
+		"id": "control.toggle_crouch",
+		"name": "Toggle Crouch",
+		"section": "control",
+		"icon": "man_walk",
+		"description": "Use of toggle behavior for crouching",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "toggleCrouch"
+			}
+		]
+	},
+	{
+		"id": "control.raw_mouse_input",
+		"name": "Raw Mouse Input",
+		"section": "control",
+		"icon": "controller",
+		"description": "Raw mouse input without operating-system acceleration",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "rawMouseInput"
+			}
+		]
+	},
+	{
+		"id": "control.mouse_sensitivity",
+		"name": "Mouse Sensitivity",
+		"section": "control",
+		"icon": "controller",
+		"description": "Mouse sensitivity percentage with normalized options.txt values",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 200,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "mouseSensitivity",
+				"codec": {
+					"scaled_number": {
+						"offset": 0,
+						"scale": 0.005
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "control.mouse_wheel_sensitivity",
+		"name": "Mouse Wheel Sensitivity",
+		"section": "control",
+		"icon": "controller",
+		"description": "Mouse-wheel sensitivity",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 10.0,
+			"step": 0.1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "mouseWheelSensitivity",
+				"version": "18w21a+"
+			}
+		]
+	},
+	{
+		"id": "control.keys.forward",
+		"name": "Move Forward",
+		"section": "keybinds",
+		"icon": "man_run",
+		"description": "Keybind for move forward",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.forward"
+			}
+		]
+	},
+	{
+		"id": "control.keys.left",
+		"name": "Move Left",
+		"section": "keybinds",
+		"icon": "arrow_left",
+		"description": "Keybind for move left",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.left"
+			}
+		]
+	},
+	{
+		"id": "control.keys.back",
+		"name": "Move Back",
+		"section": "keybinds",
+		"icon": "arrow_down",
+		"description": "Keybind for move backward",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.back"
+			}
+		]
+	},
+	{
+		"id": "control.keys.right",
+		"name": "Move Right",
+		"section": "keybinds",
+		"icon": "arrow_right",
+		"description": "Keybind for move right",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.right"
+			}
+		]
+	},
+	{
+		"id": "control.keys.jump",
+		"name": "Jump",
+		"section": "keybinds",
+		"icon": "man_run",
+		"description": "Keybind for jump",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.jump"
+			}
+		]
+	},
+	{
+		"id": "control.keys.sneak",
+		"name": "Sneak",
+		"section": "keybinds",
+		"icon": "man_walk",
+		"description": "Keybind for sneak",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.sneak"
+			}
+		]
+	},
+	{
+		"id": "control.keys.sprint",
+		"name": "Sprint",
+		"section": "keybinds",
+		"icon": "speed",
+		"description": "Keybind for sprint",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.sprint"
+			}
+		]
+	},
+	{
+		"id": "control.keys.attack",
+		"name": "Attack / Destroy",
+		"section": "keybinds",
+		"icon": "sword",
+		"description": "Keybind for attack or break blocks",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.attack"
+			}
+		]
+	},
+	{
+		"id": "control.keys.use",
+		"name": "Use Item / Place Block",
+		"section": "keybinds",
+		"icon": "controller",
+		"description": "Keybind for use items or place blocks",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.use"
+			}
+		]
+	},
+	{
+		"id": "control.keys.drop",
+		"name": "Drop Item",
+		"section": "keybinds",
+		"icon": "arrow_down",
+		"description": "Keybind for drop an item",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.drop"
+			}
+		]
+	},
+	{
+		"id": "control.keys.pick_item",
+		"name": "Pick Block",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for pick a block in creative mode",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.pickItem"
+			}
+		]
+	},
+	{
+		"id": "control.keys.swap_offhand",
+		"name": "Swap Offhand",
+		"section": "keybinds",
+		"icon": "cycle",
+		"description": "Keybind for swap the offhand item",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.swapHands",
+				"version": "20w27a-"
+			},
+			{
+				"key": "key_key.swapOffhand",
+				"version": "20w28a+"
+			}
+		]
+	},
+	{
+		"id": "control.keys.inventory",
+		"name": "Open Inventory",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for open the inventory",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.inventory"
+			}
+		]
+	},
+	{
+		"id": "control.keys.advancements",
+		"name": "Advancements",
+		"section": "keybinds",
+		"icon": "star",
+		"description": "Keybind for open advancements",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.advancements",
+				"version": "17w06a+"
+			}
+		]
+	},
+	{
+		"id": "control.keys.chat",
+		"name": "Open Chat",
+		"section": "keybinds",
+		"icon": "speech_bubble",
+		"description": "Keybind for open chat",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.chat"
+			}
+		]
+	},
+	{
+		"id": "control.keys.command",
+		"name": "Command",
+		"section": "keybinds",
+		"icon": "speech_bubble",
+		"description": "Keybind for open command entry",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.command"
+			}
+		]
+	},
+	{
+		"id": "control.keys.playerlist",
+		"name": "Player List",
+		"section": "keybinds",
+		"icon": "multiple_users",
+		"description": "Keybind for show the player list",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.playerlist"
+			}
+		]
+	},
+	{
+		"id": "control.keys.social_interactions",
+		"name": "Social Interactions",
+		"section": "keybinds",
+		"icon": "multiple_users",
+		"description": "Keybind for open social interactions",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.socialInteractions"
+			}
+		]
+	},
+	{
+		"id": "control.keys.toggle_perspective",
+		"name": "Toggle Perspective",
+		"section": "keybinds",
+		"icon": "picture",
+		"description": "Keybind for change camera perspective",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.togglePerspective"
+			}
+		]
+	},
+	{
+		"id": "control.keys.smooth_camera",
+		"name": "Smooth Camera",
+		"section": "keybinds",
+		"icon": "picture",
+		"description": "Keybind for toggle smooth camera movement",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.smoothCamera"
+			}
+		]
+	},
+	{
+		"id": "control.keys.fullscreen",
+		"name": "Toggle Fullscreen",
+		"section": "keybinds",
+		"icon": "fullscreen",
+		"description": "Keybind for toggle fullscreen mode",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.fullscreen"
+			}
+		]
+	},
+	{
+		"id": "control.keys.spectator_outlines",
+		"name": "Spectator Outlines",
+		"section": "keybinds",
+		"icon": "info",
+		"description": "Keybind for toggle spectator entity outlines",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.spectatorOutlines"
+			}
+		]
+	},
+	{
+		"id": "control.keys.screenshot",
+		"name": "Take Screenshot",
+		"section": "keybinds",
+		"icon": "picture",
+		"description": "Keybind for take a screenshot",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.screenshot"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_1",
+		"name": "Hotbar Slot 1",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 1",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.1"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_2",
+		"name": "Hotbar Slot 2",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 2",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.2"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_3",
+		"name": "Hotbar Slot 3",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 3",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.3"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_4",
+		"name": "Hotbar Slot 4",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 4",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.4"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_5",
+		"name": "Hotbar Slot 5",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 5",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.5"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_6",
+		"name": "Hotbar Slot 6",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 6",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.6"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_7",
+		"name": "Hotbar Slot 7",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 7",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.7"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_8",
+		"name": "Hotbar Slot 8",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 8",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.8"
+			}
+		]
+	},
+	{
+		"id": "control.keys.hotbar_9",
+		"name": "Hotbar Slot 9",
+		"section": "keybinds",
+		"icon": "box",
+		"description": "Keybind for select hotbar slot 9",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.hotbar.9"
+			}
+		]
+	},
+	{
+		"id": "control.keys.save_toolbar",
+		"name": "Save Toolbar",
+		"section": "keybinds",
+		"icon": "file",
+		"description": "Keybind for save the creative toolbar",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.saveToolbarActivator",
+				"version": "17w06a+"
+			}
+		]
+	},
+	{
+		"id": "control.keys.load_toolbar",
+		"name": "Load Toolbar",
+		"section": "keybinds",
+		"icon": "upload",
+		"description": "Keybind for load the creative toolbar",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.loadToolbarActivator",
+				"version": "17w06a+"
+			}
+		]
+	},
+	{
+		"id": "control.keys.boss_mode",
+		"name": "Toggle Boss Mode",
+		"section": "keybinds",
+		"icon": "sword",
+		"description": "Keybind for toggle boss mode in 3D Shareware",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.boss_mode",
+				"version": "3D Shareware v1.34"
+			}
+		]
+	},
+	{
+		"id": "control.keys.decrease_view",
+		"name": "Decrease View Distance",
+		"section": "keybinds",
+		"icon": "picture",
+		"description": "Keybind for decrease view distance in 3D Shareware",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.decrease_view",
+				"version": "3D Shareware v1.34"
+			}
+		]
+	},
+	{
+		"id": "control.keys.increase_view",
+		"name": "Increase View Distance",
+		"section": "keybinds",
+		"icon": "picture",
+		"description": "Keybind for increase view distance in 3D Shareware",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.increase_view",
+				"version": "3D Shareware v1.34"
+			}
+		]
+	},
+	{
+		"id": "control.keys.stream_commercial",
+		"name": "Stream Commercial",
+		"section": "keybinds",
+		"icon": "play",
+		"description": "Keybind for trigger a stream commercial",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.streamCommercial",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "control.keys.stream_pause_unpause",
+		"name": "Pause / Unpause Stream",
+		"section": "keybinds",
+		"icon": "play",
+		"description": "Keybind for pause or resume streaming",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.streamPauseUnpause",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "control.keys.stream_start_stop",
+		"name": "Start / Stop Stream",
+		"section": "keybinds",
+		"icon": "play",
+		"description": "Keybind for start or stop streaming",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.streamStartStop",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "control.keys.stream_toggle_microphone",
+		"name": "Toggle Microphone",
+		"section": "keybinds",
+		"icon": "microphone",
+		"description": "Keybind for toggle the stream microphone",
+		"schema": {
+			"type": "keybind"
+		},
+		"mappings": [
+			{
+				"key": "key_key.streamToggleMic",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "chat.auto_command_suggestions",
+		"name": "Auto Command Suggestions",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Visibility of command suggestions while typing",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "autoSuggestions",
+				"version": "17w47a+"
+			}
+		]
+	},
+	{
+		"id": "chat.enable_colors",
+		"name": "Enable Colors",
+		"section": "chat",
+		"icon": "palette",
+		"description": "Permission for colored text in chat",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "chatColors"
+			}
+		]
+	},
+	{
+		"id": "chat.enable_links",
+		"name": "Enable Links",
+		"section": "chat",
+		"icon": "link",
+		"description": "Availability of clickable links in chat",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "chatLinks"
+			}
+		]
+	},
+	{
+		"id": "chat.prompt_links",
+		"name": "Prompt Links",
+		"section": "chat",
+		"icon": "link",
+		"description": "Prompt before before opening links from chat",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "chatLinksPrompt"
+			}
+		]
+	},
+	{
+		"id": "chat.force_unicode",
+		"name": "Force Unicode Font",
+		"section": "chat",
+		"icon": "font",
+		"description": "Forced use of the Unicode font for chat text",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "forceUnicodeFont"
+			}
+		]
+	},
+	{
+		"id": "chat.background_for_chat_only",
+		"name": "Chat-Only Background",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Limit on chat background rendering to chat lines",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "backgroundForChatOnly"
+			}
+		]
+	},
+	{
+		"id": "chat.visibility",
+		"name": "Chat Visibility",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat visibility modes",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "shown",
+					"name": "Shown"
+				},
+				{
+					"id": "commands_only",
+					"name": "Commands Only"
+				},
+				{
+					"id": "hidden",
+					"name": "Hidden"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "chatVisibility",
+				"codec": {
+					"mapping": {
+						"0": "shown",
+						"1": "commands_only",
+						"2": "hidden"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "chat.narrator_mode",
+		"name": "Narrator Mode",
+		"section": "chat",
+		"icon": "audio",
+		"description": "Narrator reading modes",
+		"schema": {
+			"type": "choice",
+			"dropdown": true,
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "off",
+					"name": "Off"
+				},
+				{
+					"id": "all",
+					"name": "All"
+				},
+				{
+					"id": "chat",
+					"name": "Chat"
+				},
+				{
+					"id": "system",
+					"name": "System"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "narrator",
+				"version": "17w06a+",
+				"codec": {
+					"mapping": {
+						"0": "off",
+						"1": "all",
+						"2": "chat",
+						"3": "system"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "chat.opacity",
+		"name": "Chat Opacity",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat text opacity",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatOpacity"
+			}
+		]
+	},
+	{
+		"id": "chat.line_spacing",
+		"name": "Line Spacing",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Spacing between chat lines",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatLineSpacing"
+			}
+		]
+	},
+	{
+		"id": "chat.background_opacity",
+		"name": "Background Opacity",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat background opacity",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "textBackgroundOpacity"
+			}
+		]
+	},
+	{
+		"id": "chat.focused_height",
+		"name": "Focused Height",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat height while focused",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatHeightFocused"
+			}
+		]
+	},
+	{
+		"id": "chat.unfocused_height",
+		"name": "Unfocused Height",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat height while unfocused",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatHeightUnfocused"
+			}
+		]
+	},
+	{
+		"id": "chat.delay",
+		"name": "Chat Delay",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat message fade delay",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 10.0,
+			"step": 0.1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatDelay"
+			}
+		]
+	},
+	{
+		"id": "chat.scale",
+		"name": "Chat Scale",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat text scale",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatScale"
+			}
+		]
+	},
+	{
+		"id": "chat.width",
+		"name": "Chat Width",
+		"section": "chat",
+		"icon": "speech_bubble",
+		"description": "Chat area width",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "chatWidth"
+			}
+		]
+	},
+	{
+		"id": "video.vsync",
+		"name": "VSync",
+		"section": "video",
+		"icon": "picture",
+		"description": "Frame synchronization with the display refresh rate",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enableVsync"
+			}
+		]
+	},
+	{
+		"id": "video.entity_shadows",
+		"name": "Entity Shadows",
+		"section": "video",
+		"icon": "picture",
+		"description": "Shadows beneath entities",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "entityShadows"
+			}
+		]
+	},
+	{
+		"id": "video.fullscreen",
+		"name": "Fullscreen",
+		"section": "video",
+		"icon": "fullscreen",
+		"description": "Fullscreen startup mode",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "fullscreen"
+			}
+		]
+	},
+	{
+		"id": "video.view_bobbing",
+		"name": "View Bobbing",
+		"section": "video",
+		"icon": "picture",
+		"description": "Camera bobbing while moving",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "bobView"
+			}
+		]
+	},
+	{
+		"id": "video.dark_mojang_background",
+		"name": "Dark Mojang Background",
+		"section": "video",
+		"icon": "moon",
+		"description": "Use of the dark background for Mojang screens",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "darkMojangStudiosBackground",
+				"version": "21w13a+"
+			}
+		]
+	},
+	{
+		"id": "video.hide_lightning_flashes",
+		"name": "Hide Lightning Flashes",
+		"section": "video",
+		"icon": "lightning",
+		"description": "Visibility of lightning flash effects",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hideLightningFlashes",
+				"version": "21w37a+"
+			}
+		]
+	},
+	{
+		"id": "video.smooth_lighting",
+		"name": "Smooth Lighting",
+		"section": "video",
+		"icon": "picture",
+		"description": "Ambient occlusion lighting",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "ao"
+			}
+		]
+	},
+	{
+		"id": "video.allow_block_alternatives",
+		"name": "Allow Block Alternatives",
+		"section": "video",
+		"icon": "box",
+		"description": "Permission for alternate block models in the legacy version range",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "allowBlockAlternatives",
+				"version": "14w28a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "video.fov",
+		"name": "Field of View",
+		"section": "video",
+		"icon": "picture",
+		"description": "Field of view is stored as a normalized value in options.txt",
+		"schema": {
+			"type": "number",
+			"min": 30,
+			"max": 110,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "fov",
+				"codec": {
+					"scaled_number": {
+						"offset": -1.75,
+						"scale": 0.025
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "video.screen_effect_scale",
+		"name": "Screen Effect Scale",
+		"section": "video",
+		"icon": "picture",
+		"description": "The intensity of screen effects",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "screenEffectScale"
+			}
+		]
+	},
+	{
+		"id": "video.fov_effect_scale",
+		"name": "FOV Effect Scale",
+		"section": "video",
+		"icon": "picture",
+		"description": "The intensity of field-of-view effects",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "fovEffectScale"
+			}
+		]
+	},
+	{
+		"id": "video.darkness_effect_scale",
+		"name": "Darkness Effect Scale",
+		"section": "video",
+		"icon": "moon",
+		"description": "The intensity of darkness effects",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "darknessEffectScale",
+				"version": "22w15a+"
+			}
+		]
+	},
+	{
+		"id": "video.brightness",
+		"name": "Brightness",
+		"section": "video",
+		"icon": "sun",
+		"description": "Game brightness",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "gamma"
+			}
+		]
+	},
+	{
+		"id": "video.render_distance",
+		"name": "Render Distance",
+		"section": "video",
+		"icon": "picture",
+		"description": "The client render distance in chunks",
+		"schema": {
+			"type": "number",
+			"min": 2,
+			"max": 32,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "renderDistance"
+			}
+		]
+	},
+	{
+		"id": "video.simulation_distance",
+		"name": "Simulation Distance",
+		"section": "video",
+		"icon": "picture",
+		"description": "The client simulation distance in chunks",
+		"schema": {
+			"type": "number",
+			"min": 2,
+			"max": 32,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "simulationDistance",
+				"version": "21w38a+"
+			}
+		]
+	},
+	{
+		"id": "video.entity_distance_scaling",
+		"name": "Entity Distance Scaling",
+		"section": "video",
+		"icon": "picture",
+		"description": "Entity render distance scaling",
+		"schema": {
+			"type": "number",
+			"min": 0.5,
+			"max": 5.0,
+			"step": 0.1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "entityDistanceScaling"
+			}
+		]
+	},
+	{
+		"id": "video.gui_scale",
+		"name": "GUI Scale",
+		"section": "video",
+		"icon": "picture",
+		"description": "The interface scale",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 6,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "guiScale"
+			}
+		]
+	},
+	{
+		"id": "video.max_fps",
+		"name": "Max FPS",
+		"section": "video",
+		"icon": "speed",
+		"description": "The maximum frames per second",
+		"schema": {
+			"type": "number",
+			"min": 10,
+			"max": 260,
+			"step": 1,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "maxFps"
+			}
+		]
+	},
+	{
+		"id": "video.biome_blend",
+		"name": "Biome Blend",
+		"section": "video",
+		"icon": "picture",
+		"description": "The radius used to blend biome colors",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 7,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "biomeBlendRadius",
+				"version": "18w15a+"
+			}
+		]
+	},
+	{
+		"id": "video.mipmap_levels",
+		"name": "Mipmap Levels",
+		"section": "video",
+		"icon": "picture",
+		"description": "The number of mipmap levels",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 4,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "mipmapLevels"
+			}
+		]
+	},
+	{
+		"id": "video.window_width",
+		"name": "Window Width",
+		"section": "video",
+		"icon": "window",
+		"description": "The saved window width",
+		"schema": {
+			"type": "number",
+			"min": 320,
+			"max": 7680,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "overrideWidth"
+			}
+		]
+	},
+	{
+		"id": "video.window_height",
+		"name": "Window Height",
+		"section": "video",
+		"icon": "window",
+		"description": "The saved window height",
+		"schema": {
+			"type": "number",
+			"min": 240,
+			"max": 4320,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "overrideHeight"
+			}
+		]
+	},
+	{
+		"id": "video.fullscreen_resolution",
+		"name": "Fullscreen Resolution",
+		"section": "video",
+		"icon": "fullscreen",
+		"description": "Saved fullscreen resolution in width x height @ refresh rate : color depth format",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "fullscreenResolution",
+				"codec": "raw_string"
+			}
+		]
+	},
+	{
+		"id": "video.particles",
+		"name": "Particles",
+		"section": "video",
+		"icon": "picture",
+		"description": "Particle rendering modes",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "all",
+					"name": "All"
+				},
+				{
+					"id": "decreased",
+					"name": "Decreased"
+				},
+				{
+					"id": "minimal",
+					"name": "Minimal"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "particles",
+				"codec": {
+					"mapping": {
+						"0": "all",
+						"1": "decreased",
+						"2": "minimal"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "video.graphics_mode",
+		"name": "Graphics Mode",
+		"section": "video",
+		"icon": "picture",
+		"description": "Graphics quality modes",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "fast",
+					"name": "Fast"
+				},
+				{
+					"id": "fancy",
+					"name": "Fancy"
+				},
+				{
+					"id": "fabulous",
+					"name": "Fabulous"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "fancyGraphics",
+				"version": "20w27a-",
+				"codec": {
+					"mapping": {
+						"false": "fast",
+						"true": "fancy"
+					}
+				}
+			},
+			{
+				"key": "graphicsMode",
+				"version": "20w28a+",
+				"codec": {
+					"mapping": {
+						"0": "fast",
+						"1": "fancy",
+						"2": "fabulous"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "video.clouds",
+		"name": "Clouds",
+		"section": "video",
+		"icon": "picture",
+		"description": "Cloud rendering modes",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "off",
+					"name": "Off"
+				},
+				{
+					"id": "fancy",
+					"name": "Fancy"
+				},
+				{
+					"id": "fast",
+					"name": "Fast"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "clouds",
+				"version": "14w24a-",
+				"codec": {
+					"mapping": {
+						"false": "off",
+						"true": "fancy"
+					}
+				}
+			},
+			{
+				"key": "renderClouds",
+				"version": "14w25a+",
+				"codec": {
+					"mapping": {
+						"true": "fancy",
+						"false": "off",
+						"fast": "fast"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "video.attack_indicator",
+		"name": "Attack Indicator",
+		"section": "video",
+		"icon": "cross",
+		"description": "Attack indicator placement",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "off",
+					"name": "Off"
+				},
+				{
+					"id": "crosshair",
+					"name": "Crosshair"
+				},
+				{
+					"id": "hotbar",
+					"name": "Hotbar"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "attackIndicator",
+				"version": "15w31a+",
+				"codec": {
+					"mapping": {
+						"0": "off",
+						"1": "crosshair",
+						"2": "hotbar"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "video.chunk_updates_mode",
+		"name": "Chunk Updates Mode",
+		"section": "video",
+		"icon": "refresh",
+		"description": "Chunk update scheduling modes",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "threaded",
+					"name": "Threaded"
+				},
+				{
+					"id": "semi_blocking",
+					"name": "Semi-Blocking"
+				},
+				{
+					"id": "fully_blocking",
+					"name": "Fully Blocking"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "prioritizeChunkUpdates",
+				"version": "21w37a+",
+				"codec": {
+					"mapping": {
+						"0": "threaded",
+						"1": "semi_blocking",
+						"2": "fully_blocking"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "sound.device",
+		"name": "Device",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Audio output device",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "soundDevice",
+				"version": "21w37a+",
+				"codec": "raw_string"
+			}
+		]
+	},
+	{
+		"id": "sound.show_subtitles",
+		"name": "Show Subtitles",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Visibility of subtitles for nearby sounds",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "showSubtitles"
+			}
+		]
+	},
+	{
+		"id": "sound.directional_audio",
+		"name": "Directional Audio",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Availability of directional audio processing",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "directionalAudio",
+				"version": "22w11a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.master",
+		"name": "Master Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "The master sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_master",
+				"version": "13w36a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.music",
+		"name": "Music Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Music volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_music",
+				"version": "13w36a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.record",
+		"name": "Record Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Jukebox and record volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_records",
+				"version": "13w36a..13w42a"
+			},
+			{
+				"key": "soundCategory_record",
+				"version": "13w43a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.weather",
+		"name": "Weather Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Weather sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_weather",
+				"version": "13w36a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.block",
+		"name": "Block Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Block sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_blocks",
+				"version": "13w36a..13w42a"
+			},
+			{
+				"key": "soundCategory_block",
+				"version": "13w43a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.hostile",
+		"name": "Hostile Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Hostile mob sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_mobs",
+				"version": "13w36a..13w42a"
+			},
+			{
+				"key": "soundCategory_hostile",
+				"version": "13w43a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.neutral",
+		"name": "Neutral Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Neutral mob sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_animals",
+				"version": "13w36a..13w42a"
+			},
+			{
+				"key": "soundCategory_neutral",
+				"version": "13w43a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.player",
+		"name": "Player Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Player sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_players",
+				"version": "13w36a..13w42a"
+			},
+			{
+				"key": "soundCategory_player",
+				"version": "13w43a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.ambient",
+		"name": "Ambient Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Ambient sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_ambient",
+				"version": "13w36a+"
+			}
+		]
+	},
+	{
+		"id": "sound.volume.voice",
+		"name": "Voice Volume",
+		"section": "sound",
+		"icon": "audio",
+		"description": "Voice chat sound volume",
+		"schema": {
+			"type": "number",
+			"min": 0.0,
+			"max": 1.0,
+			"step": 0.01,
+			"slider": true
+		},
+		"mappings": [
+			{
+				"key": "soundCategory_voice",
+				"version": "13w36a+"
+			}
+		]
+	},
+	{
+		"id": "skin.cape",
+		"name": "Cape",
+		"section": "skin",
+		"icon": "user",
+		"description": "Player cape visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "showCape",
+				"version": "14w03a-"
+			},
+			{
+				"key": "modelPart_cape",
+				"version": "14w04a+"
+			}
+		]
+	},
+	{
+		"id": "skin.jacket",
+		"name": "Jacket",
+		"section": "skin",
+		"icon": "user",
+		"description": "Jacket skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_jacket"
+			}
+		]
+	},
+	{
+		"id": "skin.left_sleeve",
+		"name": "Left Sleeve",
+		"section": "skin",
+		"icon": "user",
+		"description": "Left sleeve skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_left_sleeve"
+			}
+		]
+	},
+	{
+		"id": "skin.right_sleeve",
+		"name": "Right Sleeve",
+		"section": "skin",
+		"icon": "user",
+		"description": "Right sleeve skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_right_sleeve"
+			}
+		]
+	},
+	{
+		"id": "skin.left_pants",
+		"name": "Left Pants",
+		"section": "skin",
+		"icon": "user",
+		"description": "Left pants skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_left_pants_leg"
+			}
+		]
+	},
+	{
+		"id": "skin.right_pants",
+		"name": "Right Pants",
+		"section": "skin",
+		"icon": "user",
+		"description": "Right pants skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_right_pants_leg"
+			}
+		]
+	},
+	{
+		"id": "skin.hat",
+		"name": "Hat",
+		"section": "skin",
+		"icon": "user",
+		"description": "Hat skin layer visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "modelPart_hat"
+			}
+		]
+	},
+	{
+		"id": "stream.bytes_per_pixel",
+		"name": "Stream Bytes Per Pixel",
+		"section": "stream",
+		"icon": "picture",
+		"description": "Video stream bytes per pixel",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"step": 0.01
+		},
+		"mappings": [
+			{
+				"key": "streamBytesPerPixel",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "stream.chat_enabled",
+		"name": "Stream Chat",
+		"section": "stream",
+		"icon": "speech_bubble",
+		"description": "Stream chat overlay visibility",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "streamChatEnabled",
+				"version": "13w47a..15w31a",
+				"codec": "number"
+			}
+		]
+	},
+	{
+		"id": "stream.chat_filter",
+		"name": "Stream Chat Filter",
+		"section": "stream",
+		"icon": "filter",
+		"description": "Stream chat filtering",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "streamChatUserFilter",
+				"version": "13w47a..15w31a",
+				"codec": "number"
+			}
+		]
+	},
+	{
+		"id": "stream.compression",
+		"name": "Stream Compression",
+		"section": "stream",
+		"icon": "file",
+		"description": "Stream compression setting",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "streamCompression",
+				"version": "13w47a..15w31a",
+				"codec": "number"
+			}
+		]
+	},
+	{
+		"id": "stream.fps",
+		"name": "Stream FPS",
+		"section": "stream",
+		"icon": "speed",
+		"description": "Stream frame rate",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"step": 0.1
+		},
+		"mappings": [
+			{
+				"key": "streamFps",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "stream.bitrate",
+		"name": "Stream Bitrate",
+		"section": "stream",
+		"icon": "speed",
+		"description": "Stream bitrate in kilobits per second",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "streamKbps",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "stream.microphone_toggle_behavior",
+		"name": "Microphone Toggle Behavior",
+		"section": "stream",
+		"icon": "microphone",
+		"description": "Stream microphone toggle behavior",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "streamMicToggleBehavior",
+				"version": "13w47a..15w31a",
+				"codec": "number"
+			}
+		]
+	},
+	{
+		"id": "stream.microphone_volume",
+		"name": "Microphone Volume",
+		"section": "stream",
+		"icon": "microphone",
+		"description": "Stream microphone volume",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 1,
+			"step": 0.01
+		},
+		"mappings": [
+			{
+				"key": "streamMicVolume",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "stream.preferred_server",
+		"name": "Preferred Stream Server",
+		"section": "stream",
+		"icon": "server",
+		"description": "Preferred stream server address",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "streamPreferredServer",
+				"version": "13w47a..15w31a",
+				"codec": "raw_string"
+			}
+		]
+	},
+	{
+		"id": "stream.send_metadata",
+		"name": "Stream Metadata",
+		"section": "stream",
+		"icon": "info",
+		"description": "Stream metadata transmission",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "streamSendMetadata",
+				"version": "13w47a..15w31a"
+			}
+		]
+	},
+	{
+		"id": "stream.system_volume",
+		"name": "System Volume",
+		"section": "stream",
+		"icon": "audio",
+		"description": "Stream system audio volume",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 1,
+			"step": 0.01
+		},
+		"mappings": [
+			{
+				"key": "streamSystemVolume",
+				"version": "13w47a..15w31a"
+			}
+		]
+	}
+]

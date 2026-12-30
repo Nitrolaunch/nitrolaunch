@@ -1,0 +1,1170 @@
+[
+	{
+		"id": "allow_flight",
+		"name": "Allow Flight",
+		"section": "server",
+		"icon": "man_run",
+		"description": "Permission for players to fly using mods or plugins",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "allow-flight"
+			}
+		]
+	},
+	{
+		"id": "broadcast_console_to_ops",
+		"name": "Broadcast Console to Ops",
+		"section": "server",
+		"icon": "speech_bubble",
+		"description": "Send console messages to server operators",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "broadcast-console-to-ops"
+			}
+		]
+	},
+	{
+		"id": "broadcast_rcon_to_ops",
+		"name": "Broadcast RCON to Ops",
+		"section": "server",
+		"icon": "speech_bubble",
+		"description": "Send RCON messages to server operators",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "broadcast-rcon-to-ops"
+			}
+		]
+	},
+	{
+		"id": "allow_command_blocks",
+		"name": "Allow Command Blocks",
+		"section": "server",
+		"icon": "curly_braces",
+		"description": "Permission for command blocks to execute commands",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-command-block"
+			}
+		]
+	},
+	{
+		"id": "jmx_monitoring",
+		"name": "JMX Monitoring",
+		"section": "server",
+		"icon": "graph",
+		"description": "Availability of JMX monitoring",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-jmx-monitoring"
+			}
+		]
+	},
+	{
+		"id": "enable_status",
+		"name": "Enable Status",
+		"section": "server",
+		"icon": "server",
+		"description": "Responses to server status requests",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-status"
+			}
+		]
+	},
+	{
+		"id": "enforce_secure_profile",
+		"name": "Enforce Secure Profile",
+		"section": "server",
+		"icon": "lock",
+		"description": "Requirement for players to use a secure profile",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enforce-secure-profile"
+			}
+		]
+	},
+	{
+		"id": "hardcore",
+		"name": "Hardcore Mode",
+		"section": "server",
+		"icon": "heart",
+		"description": "Availability of hardcore mode for the world",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hardcore"
+			}
+		]
+	},
+	{
+		"id": "hide_online_players",
+		"name": "Hide Online Players",
+		"section": "server",
+		"icon": "multiple_users",
+		"description": "Visibility of the online player list from status responses",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "hide-online-players"
+			}
+		]
+	},
+	{
+		"id": "offline_mode",
+		"name": "Offline Mode",
+		"section": "server",
+		"icon": "connections",
+		"description": "Disabled online account authentication",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "online-mode",
+				"codec": {
+					"mapping": {
+						"false": true,
+						"true": false
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "difficulty",
+		"name": "Difficulty",
+		"section": "server",
+		"icon": "sword",
+		"description": "Server difficulty",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "peaceful",
+					"name": "Peaceful"
+				},
+				{
+					"id": "easy",
+					"name": "Easy"
+				},
+				{
+					"id": "normal",
+					"name": "Normal"
+				},
+				{
+					"id": "hard",
+					"name": "Hard"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "difficulty",
+				"version": "18w41a-",
+				"codec": {
+					"mapping": {
+						"0": "peaceful",
+						"1": "easy",
+						"2": "normal",
+						"3": "hard"
+					}
+				}
+			},
+			{
+				"key": "difficulty",
+				"version": "18w42a+"
+			}
+		]
+	},
+	{
+		"id": "prevent_proxy_connections",
+		"name": "Prevent Proxy Connections",
+		"section": "server",
+		"icon": "connections",
+		"description": "Prevention of connections through proxies",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "prevent-proxy-connections"
+			}
+		]
+	},
+	{
+		"id": "enable_chat_preview",
+		"name": "Enable Chat Preview",
+		"section": "server",
+		"icon": "speech_bubble",
+		"description": "Availability of chat previews",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "previews-chat"
+			}
+		]
+	},
+	{
+		"id": "enable_pvp",
+		"name": "Enable PvP",
+		"section": "server",
+		"icon": "sword",
+		"description": "Permission for players to damage each other",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "pvp"
+			}
+		]
+	},
+	{
+		"id": "enable_snooper",
+		"name": "Enable Snooper",
+		"section": "server",
+		"icon": "graph",
+		"description": "Availability of snooper data collection",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "snooper-enabled"
+			}
+		]
+	},
+	{
+		"id": "spawn_animals",
+		"name": "Spawn Animals",
+		"section": "server",
+		"icon": "animal",
+		"description": "Permission for animals to spawn naturally",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "spawn-animals"
+			}
+		]
+	},
+	{
+		"id": "spawn_monsters",
+		"name": "Spawn Monsters",
+		"section": "server",
+		"icon": "minecraft",
+		"description": "Permission for monsters to spawn naturally",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "spawn-monsters"
+			}
+		]
+	},
+	{
+		"id": "spawn_npcs",
+		"name": "Spawn NPCs",
+		"section": "server",
+		"icon": "multiple_users",
+		"description": "Permission for NPCs to spawn naturally",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "spawn-npcs"
+			}
+		]
+	},
+	{
+		"id": "use_native_transport",
+		"name": "Use Native Transport",
+		"section": "server",
+		"icon": "connections",
+		"description": "Use of native network transport when available",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "use-native-transport"
+			}
+		]
+	},
+	{
+		"id": "enable_code_of_conduct",
+		"name": "Enable Code of Conduct",
+		"section": "server",
+		"icon": "book",
+		"description": "Availability of the server code-of-conduct requirement",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-code-of-conduct"
+			}
+		]
+	},
+	{
+		"id": "entity_broadcast_range",
+		"name": "Entity Broadcast Range",
+		"section": "server",
+		"icon": "connections",
+		"description": "The entity broadcast range percentage",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 1024,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "entity-broadcast-range-percentage"
+			}
+		]
+	},
+	{
+		"id": "max_chained_neighbor_updates",
+		"name": "Max Chained Neighbor Updates",
+		"section": "server",
+		"icon": "refresh",
+		"description": "The maximum chained neighbor updates (-1 disables the limit)",
+		"schema": {
+			"type": "number",
+			"min": -1,
+			"max": 1000000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "max-chained-neighbor-updates"
+			}
+		]
+	},
+	{
+		"id": "max_players",
+		"name": "Max Players",
+		"section": "server",
+		"icon": "multiple_users",
+		"description": "The maximum number of players",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 1000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "max-players"
+			}
+		]
+	},
+	{
+		"id": "max_tick_time",
+		"name": "Max Tick Time (ms)",
+		"section": "server",
+		"icon": "speed",
+		"description": "The maximum time allowed for a tick (-1 disables the limit)",
+		"schema": {
+			"type": "number",
+			"min": -1,
+			"max": 600000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "max-tick-time"
+			}
+		]
+	},
+	{
+		"id": "op_permission_level",
+		"name": "OP Permission Level",
+		"section": "server",
+		"icon": "lock",
+		"description": "The default permission level for operators",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 4,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "op-permission-level"
+			}
+		]
+	},
+	{
+		"id": "player_idle_timeout",
+		"name": "Player Idle Timeout",
+		"section": "server",
+		"icon": "stop",
+		"description": "The idle timeout in minutes",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 100000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "player-idle-timeout"
+			}
+		]
+	},
+	{
+		"id": "rate_limit",
+		"name": "Rate Limit",
+		"section": "server",
+		"icon": "speed",
+		"description": "The maximum allowed packet rate",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 10000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "rate-limit"
+			}
+		]
+	},
+	{
+		"id": "port",
+		"name": "Server Port",
+		"section": "server",
+		"icon": "server",
+		"description": "The server network port",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 65535,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "server-port"
+			}
+		]
+	},
+	{
+		"id": "simulation_distance",
+		"name": "Simulation Distance",
+		"section": "server",
+		"icon": "picture",
+		"description": "The simulation distance in chunks",
+		"schema": {
+			"type": "number",
+			"min": 2,
+			"max": 32,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "simulation-distance"
+			}
+		]
+	},
+	{
+		"id": "spawn_protection",
+		"name": "Spawn Protection Radius",
+		"section": "server",
+		"icon": "lock",
+		"description": "The protected spawn radius in blocks",
+		"schema": {
+			"type": "number",
+			"min": 0,
+			"max": 100,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "spawn-protection"
+			}
+		]
+	},
+	{
+		"id": "sync_chunk_writes",
+		"name": "Sync Chunk Writes",
+		"section": "server",
+		"icon": "refresh",
+		"description": "Synchronous world chunk writes",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "sync-chunk-writes"
+			}
+		]
+	},
+	{
+		"id": "view_distance",
+		"name": "View Distance",
+		"section": "server",
+		"icon": "picture",
+		"description": "The server view distance in chunks",
+		"schema": {
+			"type": "number",
+			"min": 2,
+			"max": 32,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "view-distance"
+			}
+		]
+	},
+	{
+		"id": "motd",
+		"name": "Message of the Day",
+		"section": "server",
+		"icon": "speech_bubble",
+		"description": "The server list message",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "motd"
+			}
+		]
+	},
+	{
+		"id": "ip",
+		"name": "Server IP",
+		"section": "server",
+		"icon": "connections",
+		"description": "The server bind address",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "server-ip"
+			}
+		]
+	},
+	{
+		"id": "gamemode.default",
+		"name": "Default Gamemode",
+		"section": "server",
+		"icon": "controller",
+		"description": "The default game mode for players",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "survival",
+					"name": "Survival"
+				},
+				{
+					"id": "creative",
+					"name": "Creative"
+				},
+				{
+					"id": "adventure",
+					"name": "Adventure"
+				},
+				{
+					"id": "spectator",
+					"name": "Spectator"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "gamemode",
+				"version": "18w41a-",
+				"codec": {
+					"mapping": {
+						"0": "survival",
+						"1": "creative",
+						"2": "adventure",
+						"3": "spectator"
+					}
+				}
+			},
+			{
+				"key": "gamemode",
+				"version": "18w42a+"
+			}
+		]
+	},
+	{
+		"id": "gamemode.force",
+		"name": "Force Gamemode",
+		"section": "server",
+		"icon": "controller",
+		"description": "Forced use of players to use the default gamemode",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "force-gamemode"
+			}
+		]
+	},
+	{
+		"id": "network_compression_threshold",
+		"name": "Network Compression",
+		"section": "server",
+		"icon": "connections",
+		"description": "Packet compression modes, from disabled to all packets",
+		"schema": {
+			"type": "choice",
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "disabled",
+					"name": "Disabled"
+				},
+				{
+					"id": "all",
+					"name": "All Packets"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "network-compression-threshold",
+				"codec": {
+					"mapping": {
+						"0": "disabled",
+						"1": "all"
+					}
+				}
+			}
+		]
+	},
+	{
+		"id": "rcon.enable",
+		"name": "Enable RCON",
+		"section": "rcon",
+		"icon": "play",
+		"description": "Availability of remote console access",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-rcon"
+			}
+		]
+	},
+	{
+		"id": "rcon.port",
+		"name": "RCON Port",
+		"section": "rcon",
+		"icon": "server",
+		"description": "The remote console port",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 65535,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "rcon.port"
+			}
+		]
+	},
+	{
+		"id": "rcon.password",
+		"name": "RCON Password",
+		"section": "rcon",
+		"icon": "lock",
+		"description": "The remote console password",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "rcon.password"
+			}
+		]
+	},
+	{
+		"id": "query.enable",
+		"name": "Enable Query",
+		"section": "query",
+		"icon": "globe",
+		"description": "Availability of server query responses",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enable-query"
+			}
+		]
+	},
+	{
+		"id": "query.port",
+		"name": "Query Port",
+		"section": "query",
+		"icon": "server",
+		"description": "The server query port",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 65535,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "query.port"
+			}
+		]
+	},
+	{
+		"id": "whitelist.enable",
+		"name": "Enable Whitelist",
+		"section": "whitelist",
+		"icon": "filter",
+		"description": "Availability of the player whitelist",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "white-list"
+			}
+		]
+	},
+	{
+		"id": "whitelist.enforce",
+		"name": "Enforce Whitelist",
+		"section": "whitelist",
+		"icon": "filter",
+		"description": "Whitelist enforcement against players who are not on the whitelist",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "enforce-whitelist"
+			}
+		]
+	},
+	{
+		"id": "datapacks.function_permission_level",
+		"name": "Function Permission Level",
+		"section": "datapack",
+		"icon": "curly_braces",
+		"description": "The permission level required to run functions",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 4,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "function-permission-level"
+			}
+		]
+	},
+	{
+		"id": "datapacks.initial_enabled",
+		"name": "Initially Enabled",
+		"section": "datapack",
+		"icon": "box_plus",
+		"description": "Datapacks enabled when the world is created",
+		"schema": {
+			"type": "string_list"
+		},
+		"mappings": [
+			{
+				"key": "initial-enabled-packs"
+			}
+		]
+	},
+	{
+		"id": "datapacks.initial_disabled",
+		"name": "Initially Disabled",
+		"section": "datapack",
+		"icon": "box",
+		"description": "Datapacks disabled when the world is created",
+		"schema": {
+			"type": "string_list"
+		},
+		"mappings": [
+			{
+				"key": "initial-disabled-packs"
+			}
+		]
+	},
+	{
+		"id": "world.name",
+		"name": "World Name",
+		"section": "world",
+		"icon": "globe",
+		"description": "The world save directory name",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "level-name"
+			}
+		]
+	},
+	{
+		"id": "world.seed",
+		"name": "World Seed",
+		"section": "world",
+		"icon": "dice",
+		"description": "The world generation seed",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "level-seed"
+			}
+		]
+	},
+	{
+		"id": "world.type",
+		"name": "World Type",
+		"section": "world",
+		"icon": "sun",
+		"description": "World generation type",
+		"schema": {
+			"type": "choice",
+			"dropdown": true,
+			"variants": [
+				{
+					"id": null,
+					"name": "Unset"
+				},
+				{
+					"id": "minecraft:normal",
+					"name": "Normal"
+				},
+				{
+					"id": "minecraft:flat",
+					"name": "Flat"
+				},
+				{
+					"id": "minecraft:large_biomes",
+					"name": "Large Biomes"
+				},
+				{
+					"id": "minecraft:amplified",
+					"name": "Amplified"
+				},
+				{
+					"id": "minecraft:single_biome_surface",
+					"name": "Single Biome"
+				},
+				{
+					"id": "buffet",
+					"name": "Buffet"
+				}
+			]
+		},
+		"mappings": [
+			{
+				"key": "level-type"
+			}
+		]
+	},
+	{
+		"id": "world.structures",
+		"name": "Generate Structures",
+		"section": "world",
+		"icon": "building",
+		"description": "Generation of structures in the world",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "generate-structures"
+			}
+		]
+	},
+	{
+		"id": "world.generator_settings",
+		"name": "Generator Settings",
+		"section": "world",
+		"icon": "curly_braces",
+		"description": "Custom world generator settings in JSON format",
+		"schema": {
+			"type": "json"
+		},
+		"mappings": [
+			{
+				"key": "generator-settings"
+			}
+		]
+	},
+	{
+		"id": "world.max_size",
+		"name": "World Border Size",
+		"section": "world",
+		"icon": "scale",
+		"description": "The maximum world border size",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 60000000,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "max-world-size"
+			}
+		]
+	},
+	{
+		"id": "world.max_build_height",
+		"name": "Max Build Height",
+		"section": "world",
+		"icon": "building",
+		"description": "The maximum build height",
+		"schema": {
+			"type": "number",
+			"min": 64,
+			"max": 2048,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "max-build-height"
+			}
+		]
+	},
+	{
+		"id": "world.allow_nether",
+		"name": "Allow Nether",
+		"section": "world",
+		"icon": "minecraft",
+		"description": "Permission for travel to the Nether",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "allow-nether"
+			}
+		]
+	},
+	{
+		"id": "resource_pack.uri",
+		"name": "Resource Pack URL",
+		"section": "resource_pack",
+		"icon": "link",
+		"description": "The server resource pack URL",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "resource-pack"
+			}
+		]
+	},
+	{
+		"id": "resource_pack.prompt",
+		"name": "Resource Pack Prompt",
+		"section": "resource_pack",
+		"icon": "speech_bubble",
+		"description": "The resource pack prompt shown to players",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "resource-pack-prompt"
+			}
+		]
+	},
+	{
+		"id": "resource_pack.sha1",
+		"name": "Resource Pack SHA1",
+		"section": "resource_pack",
+		"icon": "hashtag",
+		"description": "SHA-1 hash of the server resource pack",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "resource-pack-sha1"
+			}
+		]
+	},
+	{
+		"id": "resource_pack.required",
+		"name": "Require Resource Pack",
+		"section": "resource_pack",
+		"icon": "palette",
+		"description": "Requirement for players to accept the resource pack",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "require-resource-pack"
+			}
+		]
+	},
+	{
+		"id": "management.enable",
+		"name": "Enable Management",
+		"section": "management",
+		"icon": "server",
+		"description": "Availability of the management server",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "management-server-enabled"
+			}
+		]
+	},
+	{
+		"id": "management.host",
+		"name": "Management Host",
+		"section": "management",
+		"icon": "connections",
+		"description": "The management server host",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "management-server-host"
+			}
+		]
+	},
+	{
+		"id": "management.port",
+		"name": "Management Port",
+		"section": "management",
+		"icon": "server",
+		"description": "The management server port",
+		"schema": {
+			"type": "number",
+			"min": 1,
+			"max": 65535,
+			"step": 1
+		},
+		"mappings": [
+			{
+				"key": "management-server-port"
+			}
+		]
+	},
+	{
+		"id": "management.secret",
+		"name": "Management Secret",
+		"section": "management",
+		"icon": "lock",
+		"description": "The management server secret",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "management-server-secret"
+			}
+		]
+	},
+	{
+		"id": "management.tls_enabled",
+		"name": "Management TLS Enabled",
+		"section": "management",
+		"icon": "lock",
+		"description": "Availability of TLS for the management server",
+		"schema": {
+			"type": "boolean"
+		},
+		"mappings": [
+			{
+				"key": "management-server-tls-enabled"
+			}
+		]
+	},
+	{
+		"id": "management.tls_keystore",
+		"name": "TLS Keystore",
+		"section": "management",
+		"icon": "file",
+		"description": "The management TLS keystore path",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "management-server-tls-keystore"
+			}
+		]
+	},
+	{
+		"id": "management.tls_keystore_password",
+		"name": "TLS Keystore Password",
+		"section": "management",
+		"icon": "lock",
+		"description": "The management TLS keystore password",
+		"schema": {
+			"type": "string"
+		},
+		"mappings": [
+			{
+				"key": "management-server-tls-keystore-password"
+			}
+		]
+	}
+]
