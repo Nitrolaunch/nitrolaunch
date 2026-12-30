@@ -4,9 +4,10 @@ use nitro_config::ConfigKind;
 use nitro_config::instance::{InstanceConfig, WrapperCommand};
 use nitro_config::template::TemplateConfig;
 use nitro_instance::addon::Addon;
+use nitro_instance::template::format::ComponentFormat;
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentFormat, ComponentInfo,
-	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentInfo, ComponentLocation,
+	ComponentMergeMode, DiscoveredComponent, TemplateComponent,
 };
 use nitro_pkg::repo::{PackageFlag, RepoMetadata};
 use nitro_pkg::script_eval::AddonInstructionData;

@@ -2,8 +2,9 @@ use std::path::Path;
 
 use anyhow::bail;
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentContents, ComponentEdit,
-	ComponentFormatImpl, ComponentInfo, ComponentLocation, DiscoveredComponent, TemplateComponent,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentInfo, ComponentLocation,
+	DiscoveredComponent, TemplateComponent,
+	format::{BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentFormatImpl},
 };
 
 use crate::template::builtin::file::FileFormat;

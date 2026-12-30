@@ -3,15 +3,9 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use anyhow::Context;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use nitrolaunch::{
-	config::Config,
-	config_crate::instance::InstanceConfig,
-	instance_crate::template::{
-		ComponentContents, ComponentEdit, ComponentEditMode, ComponentFormat, ComponentInfo,
-		ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
-	},
-	io::paths::Paths,
-	shared::{control::Control, id::TemplateID, output::NoOp},
-	template::{Template, edit_component, get_component_contents, load_formats},
+	config::Config, config_crate::instance::InstanceConfig, instance_crate::template::{
+		ComponentContents, ComponentEdit, ComponentEditMode, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent, format::ComponentFormat,
+	}, io::paths::Paths, shared::{control::Control, id::TemplateID, output::NoOp}, template::{Template, edit_component, get_component_contents, load_formats},
 };
 use ratatui::{
 	DefaultTerminal, Frame,
