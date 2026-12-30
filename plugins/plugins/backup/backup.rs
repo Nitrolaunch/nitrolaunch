@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow, bail, ensure};
 use base64::Engine;
 use base64::engine::GeneralPurposeConfig;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::util::utc_timestamp;
 use serde::{Deserialize, Serialize};
 use zip::{ZipArchive, ZipWriter};
@@ -404,9 +405,7 @@ fn write_backup_files<R: Read>(
 ) -> anyhow::Result<()> {
 	match &group_config.common.storage_type {
 		StorageType::Archive => {
-			if let Some(parent) = backup_path.parent() {
-				std::fs::create_dir_all(parent)?;
-			}
+			create_leading_dirs(backup_path)?;
 
 			let file = File::create(backup_path).context("Failed to create archive file")?;
 
@@ -425,9 +424,7 @@ fn write_backup_files<R: Read>(
 		StorageType::Folder => {
 			for (path, mut reader) in readers {
 				let dest = backup_path.join(path);
-				if let Some(parent) = dest.parent() {
-					std::fs::create_dir_all(parent)?;
-				}
+				create_leading_dirs(&dest)?;
 				let file =
 					File::create(dest).context("Failed to create snapshot destination file")?;
 				let mut file = BufWriter::new(file);

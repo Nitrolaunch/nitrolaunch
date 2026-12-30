@@ -62,9 +62,7 @@ impl<R: Read + Seek> ModrinthPack<R> {
 			};
 			let url = url.clone();
 			let client = client.clone();
-			if let Some(parent) = path.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = nitro_shared::io::create_leading_dirs(&path);
 			tasks.spawn(async move { nitro_net::download::file(url, path, &client).await });
 		}
 
@@ -88,10 +86,7 @@ impl<R: Read + Seek> ModrinthPack<R> {
 			let source_path = storage::get_sha256_addon_path(addons_dir, &file.hashes.sha512);
 			let target_path = target.join(&file.path);
 
-			let target_path = target.join(target_path);
-			if let Some(parent) = target_path.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = nitro_shared::io::create_leading_dirs(&target_path);
 
 			self.link_method
 				.link(&source_path, &target_path)

@@ -4,6 +4,7 @@ use std::io::{BufReader, BufWriter, Read, Seek};
 use std::path::Path;
 
 use anyhow::Context;
+use nitro_shared::io::create_leading_dirs;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use zip::ZipArchive;
@@ -72,7 +73,7 @@ pub fn extract_zip_dir<R: Read + Seek>(
 		};
 
 		let out_path = target_dir.as_ref().join(filename);
-		let _ = files::create_leading_dirs(&out_path);
+		let _ = create_leading_dirs(&out_path);
 
 		let mut out_file = File::create(out_path).context("Failed to create output file")?;
 

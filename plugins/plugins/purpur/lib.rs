@@ -18,6 +18,7 @@ use nitro_plugin::{
 };
 use nitro_shared::{
 	Side,
+	io::create_leading_dirs,
 	output::{MessageContents, NitroOutput},
 };
 use nitro_shared::{UpdateDepth, loaders::Loader};
@@ -63,9 +64,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 			let builds = block_on(get_purpur_builds(&arg.version_info.version, &client))
 				.context("Failed to get Purpur builds")?;
 
-			if let Some(parent) = builds_path.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = create_leading_dirs(&builds_path);
 			serde_json::to_writer(BufWriter::new(File::create(builds_path)?), &builds)
 				.context("Failed to store Purpur builds")?;
 
@@ -87,9 +86,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 
 		// Link the Mojang jar to skip redownload
 		let mojang_jar_path = get_cached_mojang_jar(Path::new(inst_dir), &arg.version_info.version);
-		if let Some(parent) = mojang_jar_path.parent() {
-			let _ = std::fs::create_dir_all(parent);
-		}
+		let _ = create_leading_dirs(&mojang_jar_path);
 		let _ = update_link(&Path::new(&arg.game_jar_path), &mojang_jar_path);
 
 		process.display(MessageContents::Success("Purpur Installed".into()));

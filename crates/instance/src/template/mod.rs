@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 /// Definitions and utilities for component formats
 pub mod format;
+/// Generic structured component format backing for storage, edits, and more
+pub mod structured;
 
 /// The name of the template data file inside a template
 pub static TEMPLATE_DATA_JSON: &str = "template.json";

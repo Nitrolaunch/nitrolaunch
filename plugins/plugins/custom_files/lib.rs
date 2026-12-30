@@ -29,10 +29,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 			let src = replace_tilde(&file.source);
 			let target = inst_dir.join(file.target);
 
-			if let Some(parent) = target.parent() {
-				std::fs::create_dir_all(parent)
-					.context("Failed to create leading directories to file")?;
-			}
+			let _ = nitro_shared::io::create_leading_dirs(&target);
 
 			if file.link {
 				update_hardlink(&src, &target)

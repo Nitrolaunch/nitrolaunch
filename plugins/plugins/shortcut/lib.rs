@@ -12,7 +12,10 @@ use nitro_plugin::{
 	},
 	nitro_wasm_plugin,
 };
-use nitro_shared::output::{MessageContents, NitroOutput};
+use nitro_shared::{
+	io::create_leading_dirs,
+	output::{MessageContents, NitroOutput},
+};
 use serde::Deserialize;
 
 nitro_wasm_plugin!(main, "shortcut");
@@ -128,9 +131,7 @@ fn create_shortcut(
 			let icon = include_bytes!("../../../crates/gui/assets/icon_128x128.png");
 			let icon_path =
 				home_dir.join(".local/share/icons/hicolor/128x128/apps/nitrolaunch.png");
-			if let Some(parent) = icon_path.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = create_leading_dirs(&icon_path);
 			let _ = std::fs::write(icon_path, icon);
 
 			let contents = create_linux_shortcut(

@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use itertools::Itertools;
 use nitro_config::package::EvalPermissions;
-use nitro_core::io::files::create_leading_dirs;
 use nitro_core::net::get_transfer_limit;
 use nitro_instance::addon::get_addon_dirs;
 use nitro_instance::lock::InstanceLockfile;
 use nitro_pkg::repo::PackageFlag;
 use nitro_pkg::{PkgRequest, PkgRequestSource};
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::minecraft::AddonKind;
 use nitro_shared::output::{MessageContents, NitroOutput};
 use nitro_shared::pkg::{ArcPkgReq, PackageDiff, PackageStability, merge_package_lists};

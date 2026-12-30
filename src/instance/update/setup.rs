@@ -16,6 +16,7 @@ use nitro_plugin::hook::hooks::{
 	AfterInstanceSetup, OnInstanceSetup, OnInstanceSetupArg, OnInstanceSetupResult, RemoveLoader,
 };
 use nitro_shared::Side;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::output::OutputProcess;
 use nitro_shared::output::{MessageContents, NitroOutput};
 use nitro_shared::translate;
@@ -339,7 +340,7 @@ impl Instance {
 				let keys_dir = inst_dir.join("profilekeys");
 				let hyphenated_uuid = hyphenate_uuid(uuid).context("Failed to hyphenate UUID")?;
 				let path = keys_dir.join(format!("{hyphenated_uuid}.json"));
-				nitro_core::io::files::create_leading_dirs(&path)?;
+				create_leading_dirs(&path)?;
 
 				json_to_file(path, keypair).context("Failed to write keypair to file")?;
 			}

@@ -1,10 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use nitro_core::io::files::create_leading_dirs;
 use nitro_plugin::hook::hooks::{InstanceLaunchArg, UpdateWorldFiles};
 use nitro_shared::{
-	io::update_link,
+	io::{create_leading_dirs, update_link},
 	output::{MessageContents, NitroOutput},
 };
 

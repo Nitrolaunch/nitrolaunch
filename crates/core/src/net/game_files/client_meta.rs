@@ -2,6 +2,7 @@ use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::minecraft::VersionManifest;
 use nitro_shared::output::{MessageContents, NitroOutput};
 use nitro_shared::util::DeserListOrSingle;
@@ -10,7 +11,6 @@ use reqwest::Client;
 use serde::Deserialize;
 use zip::ZipArchive;
 
-use crate::io::files::create_leading_dirs;
 use crate::io::files::paths::Paths;
 use crate::io::java::JavaMajorVersion;
 use crate::io::json_from_file;

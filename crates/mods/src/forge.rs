@@ -3,7 +3,6 @@ use std::{fmt::Display, ops::DerefMut, path::Path, process::Command};
 use anyhow::{Context, bail};
 use nitro_core::{
 	io::{
-		files::create_leading_dirs,
 		java::classpath::{CLASSPATH_SEP, Classpath},
 		json_from_file,
 	},
@@ -17,7 +16,9 @@ use nitro_core::{
 };
 use nitro_net::neoforge;
 use nitro_shared::{
-	Side, UpdateDepth, no_window,
+	Side, UpdateDepth,
+	io::create_leading_dirs,
+	no_window,
 	output::{MessageContents, NitroOutput},
 	versions::VersionInfo,
 };

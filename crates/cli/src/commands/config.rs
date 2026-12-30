@@ -4,8 +4,8 @@ use super::CmdData;
 
 use anyhow::Context;
 use clap::Subcommand;
-use nitrolaunch::core::io::files::create_leading_dirs;
 use nitrolaunch::plugin::PluginManager;
+use nitrolaunch::shared::io::create_leading_dirs;
 use nitrolaunch::shared::output::{MessageContents, NitroOutput};
 use nitrolaunch::{config::Config, io::paths::Paths};
 
