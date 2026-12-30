@@ -17,7 +17,6 @@
 	{
 		"id": "realms_notifications",
 		"name": "Realms Notifications",
-		"section": "client",
 		"icon": "notification",
 		"description": "Visibility of notifications for Minecraft Realms",
 		"schema": {
@@ -32,7 +31,6 @@
 	{
 		"id": "reduced_debug_info",
 		"name": "Reduced Debug Info",
-		"section": "client",
 		"icon": "info",
 		"description": "Reduced the information shown on the debug screen",
 		"schema": {
@@ -47,7 +45,6 @@
 	{
 		"id": "skip_multiplayer_warning",
 		"name": "Skip Multiplayer Warning",
-		"section": "client",
 		"icon": "connections",
 		"description": "Multiplayer safety warning suppression",
 		"schema": {
@@ -63,7 +60,6 @@
 	{
 		"id": "skip_realms_32_bit_warning",
 		"name": "Skip Realms 32-bit Warning",
-		"section": "client",
 		"icon": "warning",
 		"description": "32-bit Realms warning suppression",
 		"schema": {
@@ -79,7 +75,6 @@
 	{
 		"id": "hide_bundle_tutorial",
 		"name": "Hide Bundle Tutorial",
-		"section": "client",
 		"icon": "box",
 		"description": "Visibility of the bundle tutorial prompt",
 		"schema": {
@@ -94,7 +89,6 @@
 	{
 		"id": "joined_server",
 		"name": "Joined Server Before",
-		"section": "client",
 		"icon": "server",
 		"description": "Record of whether the multiplayer screen has been opened before",
 		"schema": {
@@ -110,7 +104,6 @@
 	{
 		"id": "sync_chunk_writes",
 		"name": "Sync Chunk Writes",
-		"section": "client",
 		"icon": "refresh",
 		"description": "Synchronous chunk writes to disk",
 		"schema": {
@@ -125,7 +118,6 @@
 	{
 		"id": "use_native_transport",
 		"name": "Use Native Transport",
-		"section": "client",
 		"icon": "connections",
 		"description": "Use of native network transport when available",
 		"schema": {
@@ -140,7 +132,6 @@
 	{
 		"id": "held_item_tooltips",
 		"name": "Held Item Tooltips",
-		"section": "client",
 		"icon": "info",
 		"description": "Visibility of tooltips for the held item",
 		"schema": {
@@ -156,7 +147,6 @@
 	{
 		"id": "advanced_item_tooltips",
 		"name": "Advanced Item Tooltips",
-		"section": "client",
 		"icon": "info",
 		"description": "Visibility of advanced item information in tooltips",
 		"schema": {
@@ -171,7 +161,6 @@
 	{
 		"id": "hide_matched_names",
 		"name": "Hide Matched Names",
-		"section": "client",
 		"icon": "multiple_users",
 		"description": "Visibility of names matched by the social interactions screen",
 		"schema": {
@@ -187,7 +176,6 @@
 	{
 		"id": "pause_on_lost_focus",
 		"name": "Pause On Lost Focus",
-		"section": "client",
 		"icon": "stop",
 		"description": "Pause behavior the game when its window loses focus",
 		"schema": {
@@ -202,7 +190,6 @@
 	{
 		"id": "hide_server_address",
 		"name": "Hide Server Address",
-		"section": "client",
 		"icon": "server",
 		"description": "Connected server address visibility in screenshots",
 		"schema": {
@@ -217,7 +204,6 @@
 	{
 		"id": "show_autosave_indicator",
 		"name": "Show Autosave Indicator",
-		"section": "client",
 		"icon": "file",
 		"description": "Visibility of the world autosave indicator",
 		"schema": {
@@ -233,7 +219,6 @@
 	{
 		"id": "allow_server_listing",
 		"name": "Allow Server Listing",
-		"section": "client",
 		"icon": "globe",
 		"description": "Permission for the game to list this client on servers",
 		"schema": {
@@ -249,7 +234,6 @@
 	{
 		"id": "snooper_enabled",
 		"name": "Allow Snooper / Telemetry",
-		"section": "client",
 		"icon": "graph",
 		"description": "Permission for the legacy snooper telemetry option",
 		"schema": {
@@ -265,7 +249,6 @@
 	{
 		"id": "difficulty",
 		"name": "Difficulty",
-		"section": "client",
 		"icon": "sword",
 		"description": "Client-side difficulty",
 		"schema": {
@@ -310,7 +293,6 @@
 	{
 		"id": "log_level",
 		"name": "Log Level",
-		"section": "client",
 		"icon": "audio",
 		"description": "Legacy OpenGL debug verbosity",
 		"schema": {
@@ -361,7 +343,6 @@
 	{
 		"id": "main_hand",
 		"name": "Main Hand",
-		"section": "client",
 		"icon": "user",
 		"description": "The player's main hand",
 		"schema": {
@@ -390,7 +371,6 @@
 	{
 		"id": "tutorial_step",
 		"name": "Tutorial Step",
-		"section": "client",
 		"icon": "book",
 		"description": "Current in-game tutorial step",
 		"schema": {
@@ -437,7 +417,6 @@
 	{
 		"id": "language",
 		"name": "Language",
-		"section": "client",
 		"icon": "language",
 		"description": "The game language code",
 		"schema": {
@@ -453,7 +432,6 @@
 	{
 		"id": "resource_packs",
 		"name": "Resource Packs",
-		"section": "client",
 		"icon": "palette",
 		"description": "Enabled resource pack identifiers",
 		"schema": {
