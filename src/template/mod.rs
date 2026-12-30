@@ -10,9 +10,9 @@ use nitro_config::{
 };
 use nitro_core::io::{json_from_file, json_to_file_pretty};
 use nitro_instance::template::{
-	BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentApplyMode, ComponentContents, ComponentEdit,
-	ComponentFormat, ComponentInfo, ComponentLocation, ComponentMergeMode, DiscoveredComponent,
-	TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
+	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentInfo, ComponentLocation,
+	ComponentMergeMode, DiscoveredComponent, TEMPLATE_DATA_JSON, TemplateComponent, TemplateData,
+	format::{BUILTIN_FILE_FORMAT, BUILTIN_JSON_FORMAT, ComponentFormat},
 };
 use nitro_plugin::hook::hooks::{
 	AddComponentFormats, ApplyComponents, ApplyComponentsArg, DiscoverComponents,

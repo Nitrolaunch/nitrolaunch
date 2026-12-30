@@ -8,8 +8,10 @@ use std::{
 
 use anyhow::{Context, bail};
 use nitro_instance::template::{
-	ComponentContents, ComponentEditMode, ComponentFormatImpl, ComponentInfo, ComponentMergeMode,
-	DiscoveredComponent, Subcomponent, TemplateComponent, get_component_storage_path,
+	ComponentContents, ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
+	TemplateComponent,
+	format::{ComponentFormatImpl, Subcomponent},
+	get_component_storage_path,
 };
 use nitro_shared::{NitroIcon, io::check_path as is_path_invalid, java_args::MemoryNum};
 use tar::{Archive, Builder};
