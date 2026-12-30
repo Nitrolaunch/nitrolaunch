@@ -11,7 +11,6 @@ use crate::template::builtin::file::FileFormat;
 
 mod file;
 mod json;
-mod structured;
 
 pub(crate) fn extract_builtin_components(
 	components: &[TemplateComponent],

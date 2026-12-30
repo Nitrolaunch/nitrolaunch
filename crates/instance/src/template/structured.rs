@@ -1,17 +1,20 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, bail};
-use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
-use nitro_instance::template::{
+use crate::template::{
 	ComponentContents, ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
 };
+use anyhow::{Context, bail};
 use nitro_shared::control::ControlSchema;
+use nitro_shared::io::{create_leading_dirs, json_from_file_slow, json_to_file_slow};
 use nitro_shared::util::merge_json_objects;
 use nitro_shared::{NitroIcon, SubstringExt};
 
+/// Part of a JSON path
 #[derive(Debug, PartialEq, Eq)]
 pub enum PathPart {
+	/// Object key
 	Key(String),
+	/// Array index
 	Index(usize),
 }
 
@@ -41,6 +44,7 @@ pub fn parse_structured_path(path: &str) -> anyhow::Result<Vec<PathPart>> {
 		.collect()
 }
 
+/// Returns an empty JSON value appropriate for the given path
 pub fn empty_json_for_path(path: &[PathPart]) -> serde_json::Value {
 	match path.first() {
 		Some(PathPart::Index(_)) => serde_json::Value::Array(Vec::new()),
@@ -49,6 +53,7 @@ pub fn empty_json_for_path(path: &[PathPart]) -> serde_json::Value {
 	}
 }
 
+/// Applies JSON data at the given path in the destination using the given merge mode
 pub fn apply_json_at_path(
 	src_data: &serde_json::Value,
 	dest_data: &mut serde_json::Value,
@@ -125,6 +130,7 @@ pub fn apply_json_at_path(
 	Ok(())
 }
 
+/// Reverts JSON data at the given path in the destination using the given pretemplate data
 pub fn remove_structured_data_at_path(
 	template_data: &serde_json::Value,
 	pretemplate_data: Option<&serde_json::Value>,
@@ -187,6 +193,7 @@ fn grab_json_mut<'a>(
 	}
 }
 
+/// Removes JSON data at the given path in the destination
 pub fn remove_json_at_path(data: &mut serde_json::Value, path: &[PathPart]) {
 	let Some((part, remaining_parts)) = path.split_first() else {
 		*data = serde_json::Value::Null;
@@ -281,6 +288,7 @@ fn undo_json_merge(
 	}
 }
 
+/// Stores structured JSON data in the storage directory, returning its blake3 hash
 pub fn store_structured_data(
 	data: &serde_json::Value,
 	storage_dir: &Path,
@@ -305,6 +313,7 @@ pub fn store_structured_data(
 	Ok(hash)
 }
 
+/// Loads structured JSON data from the storage directory by its blake3 hash
 pub fn load_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<serde_json::Value> {
 	let bucket_path = structured_bucket_path(hash, storage_dir)?;
 	let bucket = read_structured_bucket(&bucket_path)?;
@@ -316,6 +325,7 @@ pub fn load_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<se
 	})
 }
 
+/// Removes structured JSON data from the storage directory by its blake3 hash
 pub fn remove_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<()> {
 	let bucket_path = structured_bucket_path(hash, storage_dir)?;
 	if !bucket_path.exists() {
@@ -335,6 +345,7 @@ pub fn remove_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<
 	Ok(())
 }
 
+/// Transfers structured JSON data from one storage directory to another by its blake3 hash
 pub fn transfer_structured_data(hash: &str, src_dir: &Path, dest_dir: &Path) -> anyhow::Result<()> {
 	let src_bucket_path = structured_bucket_path(hash, src_dir)?;
 	let src_bucket = read_structured_bucket(&src_bucket_path)?;
@@ -372,7 +383,7 @@ fn read_structured_bucket(
 		return Ok(serde_json::Map::new());
 	}
 
-	let bucket: serde_json::Value = json_from_file(path)
+	let bucket: serde_json::Value = json_from_file_slow(path)
 		.with_context(|| format!("Failed to read structured data bucket from {:?}", path))?;
 	bucket.as_object().cloned().with_context(|| {
 		format!(
@@ -386,7 +397,7 @@ fn write_structured_bucket(
 	path: &Path,
 	bucket: serde_json::Map<String, serde_json::Value>,
 ) -> anyhow::Result<()> {
-	json_to_file(path, &serde_json::Value::Object(bucket))
+	json_to_file_slow(path, &serde_json::Value::Object(bucket))
 		.with_context(|| format!("Failed to write structured data bucket to {:?}", path))
 }
 
@@ -406,6 +417,7 @@ pub fn grab_json<'a>(
 	Some(current)
 }
 
+/// Finds JSON subvalues at the given path
 pub fn discover_structured_components(
 	data: &serde_json::Value,
 	location: &str,
@@ -460,6 +472,7 @@ pub fn discover_structured_components(
 	Ok(components)
 }
 
+/// Gets component contents at the given subpath
 pub fn component_contents(
 	value: &serde_json::Value,
 	subpath: &str,
@@ -524,6 +537,7 @@ fn join_structured_path(parent: &str, child: &str) -> String {
 	}
 }
 
+/// Creates ComponentInfo for a structured JSON value
 pub fn structured_component_info(
 	path: String,
 	name: Option<String>,
@@ -548,6 +562,7 @@ pub fn structured_component_info(
 	}
 }
 
+/// Hashes structured JSON
 pub fn hash_json(value: &serde_json::Value) -> [u8; 32] {
 	let mut hasher = blake3::Hasher::new();
 	hash_json_impl(value, &mut hasher);
@@ -598,7 +613,7 @@ mod tests {
 		PathPart, apply_json_at_path, discover_structured_components, grab_json,
 		parse_structured_path,
 	};
-	use nitro_instance::template::ComponentMergeMode;
+	use crate::template::ComponentMergeMode;
 
 	#[test]
 	fn structured_path_parsing_distinguishes_keys_from_array_indices() {

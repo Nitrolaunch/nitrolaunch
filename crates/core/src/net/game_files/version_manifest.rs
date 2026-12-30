@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
 use anyhow::Context;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::minecraft::{VersionManifest, VersionType};
 use nitro_shared::output::{MessageContents, NitroOutput};
 use nitro_shared::{UpdateDepth, translate};
 use reqwest::Client;
 
-use crate::io::files::create_leading_dirs;
 use crate::io::files::paths::Paths;
 use crate::io::update::UpdateManager;
 use crate::io::{json_from_file, json_to_file};

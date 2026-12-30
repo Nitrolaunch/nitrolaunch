@@ -7,13 +7,18 @@ use std::{
 };
 
 use anyhow::{Context, bail};
+use nitro_core::io::files::create_leading_dirs_async;
 use nitro_instance::template::{
 	ComponentContents, ComponentEditMode, ComponentInfo, ComponentMergeMode, DiscoveredComponent,
 	TemplateComponent,
 	format::{ComponentFormatImpl, Subcomponent},
 	get_component_storage_path,
 };
-use nitro_shared::{NitroIcon, io::check_path as is_path_invalid, java_args::MemoryNum};
+use nitro_shared::{
+	NitroIcon,
+	io::{check_path as is_path_invalid, create_leading_dirs},
+	java_args::MemoryNum,
+};
 use tar::{Archive, Builder};
 
 static FILE_ICON_ASSOCIATIONS: &[(&str, NitroIcon)] = &[
@@ -163,7 +168,7 @@ impl ComponentFormatImpl for FileFormat {
 		let destination = instance_dir.join(path);
 		match data {
 			FileComponentData::File(data) => {
-				create_parent_directory_async(&destination).await?;
+				create_leading_dirs_async(&destination).await?;
 				if let Some(contents) = &data.contents {
 					tokio::fs::write(destination, contents).await?;
 				} else {
@@ -235,7 +240,7 @@ impl ComponentFormatImpl for FileFormat {
 		if tokio::fs::try_exists(&destination).await? {
 			return Ok(());
 		}
-		create_parent_directory_async(&destination).await?;
+		create_leading_dirs_async(&destination).await?;
 
 		match data {
 			FileComponentData::File(data) => {
@@ -720,20 +725,6 @@ pub fn inspect_component(
 	))
 }
 
-fn create_parent_directory(path: &Path) -> anyhow::Result<()> {
-	if let Some(parent) = path.parent() {
-		std::fs::create_dir_all(parent)?;
-	}
-	Ok(())
-}
-
-async fn create_parent_directory_async(path: &Path) -> anyhow::Result<()> {
-	if let Some(parent) = path.parent() {
-		tokio::fs::create_dir_all(parent).await?;
-	}
-	Ok(())
-}
-
 fn storage_path(hash: &str, storage_dir: &Path, is_directory: bool) -> anyhow::Result<PathBuf> {
 	let shard = hash
 		.get(..2)
@@ -1037,7 +1028,7 @@ fn hash_directory_index_contents(
 }
 
 fn store_directory(index: &DirectoryArchiveIndex, path: &Path) -> anyhow::Result<()> {
-	create_parent_directory(path)?;
+	create_leading_dirs(path)?;
 	let file = File::create(path)?;
 	let mut archive = Builder::new(file);
 
@@ -1081,7 +1072,7 @@ fn write_directory_index(destination: &Path, index: &DirectoryArchiveIndex) -> a
 	for (path, contents) in &index.files {
 		validate_relative_path(path)?;
 		let target = destination.join(path);
-		create_parent_directory(&target)?;
+		create_leading_dirs(&target)?;
 		std::fs::write(target, contents)?;
 	}
 	Ok(())

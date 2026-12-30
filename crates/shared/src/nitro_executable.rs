@@ -10,6 +10,8 @@ use std::{
 use anyhow::{Context, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::io::create_leading_dirs;
+
 /// Stored registry of executable
 pub struct NitroExecutableRegistry {
 	executables: HashSet<NitroExecutable>,
@@ -33,9 +35,7 @@ impl NitroExecutableRegistry {
 	}
 
 	fn write(&self) -> anyhow::Result<()> {
-		if let Some(parent) = self.path.parent() {
-			std::fs::create_dir_all(parent)?;
-		}
+		create_leading_dirs(&self.path)?;
 		self.write_shell_script()
 			.context("Failed to write shell script")?;
 		serde_json::to_writer(File::create(&self.path)?, &self.executables)

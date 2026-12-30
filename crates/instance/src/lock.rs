@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::Context;
 use nitro_shared::{
+	io::create_leading_dirs,
 	loaders::Loader,
 	minecraft::AddonKind,
 	pkg::{AddonOptionalHashes, ArcPkgReq, PkgRequest, PkgRequestSource},
@@ -52,9 +53,7 @@ impl InstanceLockfile {
 
 	/// Finish using the lockfile and write to the disk
 	pub fn write(&self) -> anyhow::Result<()> {
-		if let Some(parent) = self.path.parent() {
-			let _ = std::fs::create_dir_all(parent);
-		}
+		let _ = create_leading_dirs(&self.path);
 		serde_json::to_writer(File::create(&self.path)?, &self.contents)
 			.context("Failed to write to lockfile")?;
 

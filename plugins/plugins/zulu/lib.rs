@@ -14,6 +14,7 @@ use nitro_plugin::{
 	hook::hooks::InstallCustomJavaResult,
 	nitro_wasm_plugin,
 };
+use nitro_shared::io::create_leading_dirs;
 use serde::Deserialize;
 use tar::Archive;
 use zip::ZipArchive;
@@ -159,11 +160,7 @@ fn extract_archive<R: Read + Seek>(reader: R, out_dir: &Path) -> anyhow::Result<
 				continue;
 			}
 
-			if let Some(parent) = dest_path.parent()
-				&& !parent.exists()
-			{
-				std::fs::create_dir_all(parent)?;
-			}
+			create_leading_dirs(&dest_path)?;
 
 			let mut out_file =
 				File::create(dest_path).context("Failed to open destination file")?;

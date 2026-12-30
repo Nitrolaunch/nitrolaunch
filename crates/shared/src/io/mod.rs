@@ -1,9 +1,21 @@
 use std::path::{Path, PathBuf};
 
+use anyhow::Context;
+use serde::{Serialize, de::DeserializeOwned};
+
 use crate::{io::config::IO_CONFIG, util::OS_STRING};
 
 /// IO configuration
 pub mod config;
+
+/// Create all the directories leading up to a path
+pub fn create_leading_dirs(path: &Path) -> std::io::Result<()> {
+	if let Some(parent) = path.parent() {
+		std::fs::create_dir_all(parent)?;
+	}
+
+	Ok(())
+}
 
 /// Tries to get the user's home dir
 pub fn home_dir() -> anyhow::Result<PathBuf> {
@@ -110,4 +122,25 @@ pub fn dir_size(path: &Path) -> anyhow::Result<usize> {
 pub fn check_path(path: &Path) -> bool {
 	path.components()
 		.any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+/// Reads a JSON file into a struct. Slower than json_from_file if you have it.
+pub fn json_from_file_slow<D: DeserializeOwned>(path: &Path) -> anyhow::Result<D> {
+	let file = std::fs::File::open(path)?;
+	let reader = std::io::BufReader::new(file);
+	serde_json::from_reader(reader).context("Failed to deserialize")
+}
+
+/// Writes a struct to a JSON file. Slower than json_to_file if you have it.
+pub fn json_to_file_slow<S: Serialize>(path: &Path, data: &S) -> anyhow::Result<()> {
+	let file = std::fs::File::create(path)?;
+	let writer = std::io::BufWriter::new(file);
+	serde_json::to_writer(writer, data).context("Failed to serialize")
+}
+
+/// Writes a struct to a JSON file in a pretty-printed format. Slower than json_to_file_pretty if you have it.
+pub fn json_to_file_pretty_slow<S: Serialize>(path: &Path, data: &S) -> anyhow::Result<()> {
+	let file = std::fs::File::create(path)?;
+	let writer = std::io::BufWriter::new(file);
+	serde_json::to_writer_pretty(writer, data).context("Failed to serialize")
 }

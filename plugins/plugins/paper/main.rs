@@ -6,14 +6,14 @@ use std::{
 use anyhow::{Context, bail};
 use nitro_core::{
 	Paths,
-	io::{files::create_leading_dirs, json_from_file, json_to_file},
+	io::{json_from_file, json_to_file},
 };
 use nitro_mods::paper::{self, BuildInfoResponse};
 use nitro_net::download::Client;
 use nitro_plugin::{api::executable::ExecutablePlugin, hook::hooks::OnInstanceSetupResult};
 use nitro_shared::{
 	Side, UpdateDepth,
-	io::update_link,
+	io::{create_leading_dirs, update_link},
 	loaders::Loader,
 	output::{MessageContents, NitroOutput, OutputProcess},
 };

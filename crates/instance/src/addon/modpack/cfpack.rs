@@ -83,9 +83,7 @@ impl<R: Read + Seek> CurseForgePack<R> {
 				let download_url = download_url.clone();
 				let client = client.clone();
 				tasks.spawn(async move {
-					if let Some(parent) = source_path.parent() {
-						let _ = std::fs::create_dir_all(parent);
-					}
+					let _ = nitro_shared::io::create_leading_dirs(&source_path);
 					nitro_net::download::file(download_url, source_path, &client).await
 				});
 			} else {
@@ -122,9 +120,7 @@ impl<R: Read + Seek> CurseForgePack<R> {
 					.expect("File should be in manual files");
 				let source_path = get_addon_path(file, addons_dir);
 
-				if let Some(parent) = source_path.parent() {
-					let _ = std::fs::create_dir_all(parent);
-				}
+				let _ = nitro_shared::io::create_leading_dirs(&source_path);
 				std::fs::rename(scan_dir.join(&manual_file.filename), source_path)
 					.context("Failed to move manual file to storage")?;
 			}

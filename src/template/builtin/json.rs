@@ -5,10 +5,11 @@ use nitro_core::io::{files::create_leading_dirs_async, json_from_file, json_to_f
 use nitro_instance::template::{
 	ComponentApplyMode, ComponentContents, ComponentEdit, ComponentEditMode, ComponentInfo,
 	ComponentLocation, ComponentMergeMode, DiscoveredComponent, TemplateComponent,
+	structured::structured_component_info,
 };
 use nitro_shared::{NitroIcon, SubstringExt, io::check_path};
 
-use crate::template::builtin::structured::{
+use nitro_instance::template::structured::{
 	apply_json_at_path, component_contents, discover_structured_components, empty_json_for_path,
 	grab_json, load_structured_data, parse_structured_path, remove_json_at_path,
 	remove_structured_data, remove_structured_data_at_path, store_structured_data,
@@ -190,13 +191,11 @@ pub fn inspect_component(
 	storage_dir: &Path,
 ) -> anyhow::Result<ComponentInfo> {
 	let component_data = load_structured_data(&component.hash, storage_dir)?;
-	Ok(
-		crate::template::builtin::structured::structured_component_info(
-			component.path.clone(),
-			component.name.clone(),
-			&component_data,
-		),
-	)
+	Ok(structured_component_info(
+		component.path.clone(),
+		component.name.clone(),
+		&component_data,
+	))
 }
 
 pub fn get_component_contents(

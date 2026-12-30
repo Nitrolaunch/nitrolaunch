@@ -11,6 +11,7 @@ use nitro_plugin::api::executable::ExecutablePlugin;
 use nitro_plugin::hook::hooks::OnInstanceSetupResult;
 use nitro_shared::UpdateDepth;
 use nitro_shared::id::InstanceID;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::output::{Advanced, MessageContents, NitroOutput, WriterOutput};
 use nitro_shared::util::OS_STRING;
 use serde::{Deserialize, Serialize};
@@ -282,9 +283,7 @@ fn scan_jar(data: &[u8], possible_threats: &Threats, data_dir: &Path) -> anyhow:
 	let out = Report { threats };
 
 	// Cache data
-	if let Some(parent) = cache_file.parent() {
-		let _ = std::fs::create_dir_all(parent);
-	}
+	let _ = create_leading_dirs(&cache_file);
 	if let Ok(file) = File::create(cache_file) {
 		let _ = serde_json::to_writer(file, &out);
 	}

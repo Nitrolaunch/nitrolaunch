@@ -10,6 +10,7 @@ use nitro_plugin::api::wasm::sys::get_os_string;
 use nitro_plugin::api::wasm::util::{get_persistent_state, set_persistent_state};
 use nitro_plugin::hook::hooks::OnInstanceSetupResult;
 use nitro_plugin::nitro_wasm_plugin;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::loaders::Loader;
 use nitro_shared::output::{MessageContents, NitroOutput};
 use serde::{Deserialize, Serialize};
@@ -92,9 +93,7 @@ fn main(plugin: &mut WASMPlugin) -> anyhow::Result<()> {
 				"Creating CDS class list with hash {hash}"
 			)));
 
-			if let Some(parent) = list_path.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = create_leading_dirs(&list_path);
 			get_list_creation_args(&list_path)
 		} else {
 			Vec::new()

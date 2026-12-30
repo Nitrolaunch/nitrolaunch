@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::Context;
-use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
+use nitro_core::io::{json_from_file, json_to_file};
 use nitro_net::{
 	download::{self, Client},
 	smithed::{self, Pack, PackMeta, PackSearchResult},
@@ -19,7 +19,7 @@ use nitro_plugin::{
 	api::executable::ExecutablePlugin, api::utils::PackageSearchCache,
 	hook::hooks::CustomRepoQueryResult,
 };
-use nitro_shared::versions::VersionPattern;
+use nitro_shared::{io::create_leading_dirs, versions::VersionPattern};
 use serde::{Deserialize, Serialize};
 
 const PROJECT_CACHE_TIME_SECS: u64 = 3600;

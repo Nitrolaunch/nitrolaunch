@@ -5,6 +5,7 @@ use std::{
 };
 
 use anyhow::Context;
+use nitro_shared::io::create_leading_dirs;
 use zip::{ZipArchive, read::ZipFile};
 
 /// CurseForge modpack format
@@ -54,9 +55,7 @@ pub fn apply_zip_override<R: Read + Seek>(
 		}
 	}
 
-	if let Some(parent) = target_path.parent() {
-		let _ = std::fs::create_dir_all(parent);
-	}
+	let _ = create_leading_dirs(&target_path);
 	let mut target_file = File::create(target_path)?;
 
 	std::io::copy(&mut file, &mut target_file).context("Failed to copy file")?;

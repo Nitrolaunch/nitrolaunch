@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
+use nitro_shared::io::create_leading_dirs;
 use nitro_shared::output::{MessageContents, NitroOutput};
 use nitro_shared::versions::VersionName;
 use nitro_shared::versions::VersionPattern;
@@ -98,9 +99,9 @@ pub async fn get(
 		}
 
 		out.files_updated.insert(path.clone());
-		files::create_leading_dirs(&path)?;
+		create_leading_dirs(&path)?;
 		if let Some(virtual_path) = &virtual_path {
-			files::create_leading_dirs(virtual_path)?;
+			create_leading_dirs(virtual_path)?;
 		}
 		let data = AssetData {
 			name,

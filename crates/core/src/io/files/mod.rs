@@ -18,15 +18,6 @@ pub fn create_dir(path: &Path) -> std::io::Result<()> {
 }
 
 /// Create all the directories leading up to a path
-pub fn create_leading_dirs(path: &Path) -> std::io::Result<()> {
-	if let Some(parent) = path.parent() {
-		fs::create_dir_all(parent)?;
-	}
-
-	Ok(())
-}
-
-/// Create all the directories leading up to a path
 pub async fn create_leading_dirs_async(path: &Path) -> std::io::Result<()> {
 	if let Some(parent) = path.parent() {
 		tokio::fs::create_dir_all(parent).await?;

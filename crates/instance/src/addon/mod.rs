@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use nitro_shared::{
 	Side,
-	io::update_link,
+	io::{create_leading_dirs, update_link},
 	minecraft::AddonKind,
 	pkg::AddonOptionalHashes,
 	versions::{VersionInfo, VersionPattern},
@@ -100,9 +100,7 @@ impl Addon {
 		let mut result = Ok(());
 
 		for target in &self.target_paths {
-			if let Some(parent) = target.parent() {
-				let _ = std::fs::create_dir_all(parent);
-			}
+			let _ = create_leading_dirs(target);
 			let _ = std::fs::remove_file(target);
 			let single_result = update_link(source, target);
 			if result.is_ok() {

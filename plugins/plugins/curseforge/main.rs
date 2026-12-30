@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context, bail};
-use nitro_core::io::{files::create_leading_dirs, json_from_file, json_to_file};
+use nitro_core::io::{json_from_file, json_to_file};
 use nitro_instance::addon::modpack::cfpack::{CurseForgeManifest, CurseForgePack};
 use nitro_net::{
 	curseforge::{self, CurseFile, CurseMod, SearchModsResponse},
@@ -22,7 +22,7 @@ use nitro_plugin::{
 };
 use nitro_shared::{
 	Side,
-	io::{config::IO_CONFIG, update_link},
+	io::{config::IO_CONFIG, create_leading_dirs, update_link},
 	output::{MessageContents, NitroOutput},
 	versions::{MinecraftVersionDeser, VersionPattern},
 };
