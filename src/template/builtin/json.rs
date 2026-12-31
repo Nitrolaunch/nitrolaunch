@@ -147,9 +147,11 @@ pub async fn remove(
 	let (_, raw_json_path) = component.path_parts();
 	let json_path = parse_structured_path(raw_json_path)?;
 	let pretemplate_data = pretemplate_component
-		.map(|component| load_structured_data(&component.hash, storage_dir))
-		.transpose()?
-		.context("Pretemplate data was not found")?;
+		.map(|component| {
+			load_structured_data(&component.hash, storage_dir)?
+				.context("Pretemplate data was not found")
+		})
+		.transpose()?;
 	let merge_mode = component
 		.merge_mode
 		.unwrap_or(ComponentMergeMode::MergeUnder);
