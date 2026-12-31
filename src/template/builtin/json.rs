@@ -371,6 +371,7 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 			info: ComponentInfo {
 				path: relative_path,
 				name: Some(name),
+				description: None,
 				icon: Some(icon),
 				preview,
 				edit_mode: Some(ComponentEditMode::Explore),
