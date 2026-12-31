@@ -10,6 +10,7 @@ pub fn make_component(path: &str, merge_mode: ComponentMergeMode, hash: &str) ->
 		name: None,
 		merge_mode: Some(merge_mode),
 		hash: hash.to_owned(),
+		side: None,
 	}
 }
 

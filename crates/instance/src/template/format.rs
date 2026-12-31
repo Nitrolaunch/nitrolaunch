@@ -141,14 +141,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 	) -> anyhow::Result<()>;
 
 	/// Removes component data from the given path in the instance directory
-	async fn remove_instance(
-		&mut self,
-		path: &str,
-		hash: Option<&str>,
-		merge_mode: ComponentMergeMode,
-		pretemplate_component: Option<&TemplateComponent>,
-		instance_dir: &Path,
-	) -> anyhow::Result<()>;
+	async fn remove_instance(&mut self, path: &str, instance_dir: &Path) -> anyhow::Result<()>;
 
 	/// Removes component data from the given hash in blob storage
 	async fn remove_storage(&mut self, hash: &str, storage_dir: &Path) -> anyhow::Result<()>;
@@ -157,7 +150,12 @@ pub trait ComponentFormatImpl: Send + Sync {
 	async fn remove_subpath(&mut self, data: &mut Self::Data, subpath: &str) -> anyhow::Result<()>;
 
 	/// Converts control data to component contents
-	fn to_contents(&self, data: &Self::Data, subpath: &str) -> anyhow::Result<ComponentContents>;
+	fn to_contents(
+		&self,
+		data: &Self::Data,
+		subpath: &str,
+		full_path: &str,
+	) -> anyhow::Result<ComponentContents>;
 
 	/// Edits text at the given subpath in component data. Can be unsupported.
 	async fn edit_subpath_text(
@@ -214,18 +212,21 @@ pub trait ComponentFormatImpl: Send + Sync {
 	}
 
 	/// Saves a component from the instance directory to blob storage.
-	/// Returns the hash of the newly stored component.
+	/// Returns the newly stored component.
 	async fn save(
 		&mut self,
 		component: &TemplateComponent,
 		instance_dir: &Path,
 		storage_dir: &Path,
-	) -> anyhow::Result<String> {
+	) -> anyhow::Result<TemplateComponent> {
 		self.check_path(&component.path)?;
 		if let Some(data) = self.read_instance(&component.path, instance_dir).await? {
 			let hash = self.hash_data(&data).await;
 			self.write_storage(&hash, &data, storage_dir).await?;
-			Ok(hash)
+			Ok(TemplateComponent {
+				hash,
+				..component.clone()
+			})
 		} else {
 			bail!(
 				"Component data not found in instance for path: {}",
@@ -254,14 +255,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				}
 			}
 			if let ComponentMergeMode::Replace = merge_mode {
-				self.remove_instance(
-					&component.path,
-					None,
-					merge_mode,
-					Some(component),
-					instance_dir,
-				)
-				.await?;
+				self.remove_instance(&component.path, instance_dir).await?;
 			}
 			let mut subcomponent = Subcomponent {
 				data: Some(Cow::Borrowed(&data)),
@@ -368,14 +362,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				{
 					let previous_component = pretemplate_component
 						.context("Pretemplate component metadata is missing")?;
-					self.remove_instance(
-						path,
-						Some(&base_component.hash),
-						merge_mode,
-						None,
-						instance_dir,
-					)
-					.await?;
+					self.remove_instance(path, instance_dir).await?;
 					return self
 						.restore_recursive(
 							previous_component,
@@ -385,15 +372,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 						)
 						.await;
 				}
-				return self
-					.remove_instance(
-						path,
-						Some(&base_component.hash),
-						merge_mode,
-						None,
-						instance_dir,
-					)
-					.await;
+				return self.remove_instance(path, instance_dir).await;
 			}
 			ComponentMergeMode::Skip
 			| ComponentMergeMode::MergeUnder
@@ -460,8 +439,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				return self.write_instance(path, previous_data, instance_dir).await;
 			}
 		}
-		self.remove_instance(path, Some(&template_hash), merge_mode, None, instance_dir)
-			.await
+		self.remove_instance(path, instance_dir).await
 	}
 
 	/// Applies an edit to a component in storage
@@ -551,7 +529,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 					component.hash
 				)
 			})?;
-		self.to_contents(&data, "")
+		self.to_contents(&data, "", &component.path)
 	}
 
 	/// Gets the contents of a component in blob storage at the given subpath
@@ -571,7 +549,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 					component.hash
 				)
 			})?;
-		self.to_contents(&data, subpath)
+		self.to_contents(&data, subpath, &component.path)
 	}
 
 	// Primary methods exposed to the template system
@@ -588,11 +566,8 @@ pub trait ComponentFormatImpl: Send + Sync {
 		self.check_path(&component.path)?;
 		match mode {
 			ComponentApplyMode::Save => {
-				let hash = self.save(component, src_dir, dest_dir).await?;
-				Ok(Some(TemplateComponent {
-					hash,
-					..component.clone()
-				}))
+				let new_component = self.save(component, src_dir, dest_dir).await?;
+				Ok(Some(new_component))
 			}
 			ComponentApplyMode::Restore => {
 				let merge_mode = component.merge_mode.unwrap_or(Self::DEFAULT_MERGE_MODE);
@@ -603,17 +578,16 @@ pub trait ComponentFormatImpl: Send + Sync {
 						&& existing_data
 							.as_ref()
 							.is_some_and(|data| !self.should_save_pretemplate(merge_mode, data)));
-				let pretemplate_hash = if skip_pretemplate && exists {
-					Some(SKIPPED_HASH.to_string())
+				let pretemplate_component = if skip_pretemplate && exists {
+					Some(TemplateComponent {
+						hash: SKIPPED_HASH.to_string(),
+						..component.clone()
+					})
 				} else if exists {
 					Some(self.save(component, dest_dir, src_dir).await?)
 				} else {
 					None
 				};
-				let pretemplate_component = pretemplate_hash.map(|hash| TemplateComponent {
-					hash,
-					..component.clone()
-				});
 
 				self.restore(component, src_dir, dest_dir).await?;
 
@@ -650,9 +624,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				}
 				// User-driven explicit removal rather than reverting
 				if component.hash.is_empty() {
-					return self
-						.remove_instance(&component.path, None, merge_mode, None, dest_dir)
-						.await;
+					return self.remove_instance(&component.path, dest_dir).await;
 				} else if component.hash == SKIPPED_HASH {
 					return Ok(());
 				}
@@ -837,6 +809,7 @@ mod test {
 			plugin: None,
 			name: None,
 			merge_mode: Some(merge_mode),
+			side: None,
 			hash: hash.to_string(),
 		}
 	}
@@ -894,9 +867,6 @@ mod test {
 		async fn remove_instance(
 			&mut self,
 			path: &str,
-			_hash: Option<&str>,
-			_merge_mode: ComponentMergeMode,
-			_pretemplate_component: Option<&TemplateComponent>,
 			_instance_dir: &Path,
 		) -> anyhow::Result<()> {
 			self.instance_paths.remove(path);
@@ -922,6 +892,7 @@ mod test {
 			&self,
 			_data: &Self::Data,
 			subpath: &str,
+			_full_path: &str,
 		) -> anyhow::Result<ComponentContents> {
 			Ok(ComponentContents::Text(subpath.to_string()))
 		}
@@ -989,7 +960,8 @@ mod test {
 			format
 				.save(&component, Path::new("instance"), Path::new("storage"))
 				.await
-				.unwrap(),
+				.unwrap()
+				.hash,
 			"unit-hash"
 		);
 		assert!(format.has_stored_path(Path::new("storage"), "unit-hash"));

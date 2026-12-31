@@ -4,7 +4,7 @@ use std::{
 };
 
 use nitro_config::template::TemplateConfig;
-use nitro_shared::{NitroIcon, control::ControlSchema, id::TemplateID};
+use nitro_shared::{NitroIcon, Side, control::ControlSchema, id::TemplateID};
 use serde::{Deserialize, Serialize};
 
 /// Definitions and utilities for component formats
@@ -46,6 +46,10 @@ pub struct TemplateComponent {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub merge_mode: Option<ComponentMergeMode>,
+	/// Side to only apply this component on
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub side: Option<Side>,
 	/// Hash of the component. Can be whatever the format wants, but must be unique to the data of the component.
 	pub hash: String,
 }
@@ -146,6 +150,7 @@ impl DiscoveredComponent {
 			format,
 			plugin,
 			name: self.info.name.clone(),
+			side: self.info.side,
 			merge_mode: None,
 			hash,
 		}
@@ -191,6 +196,10 @@ pub struct ComponentInfo {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub edit_mode: Option<ComponentEditMode>,
+	/// Side to only apply this component on
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub side: Option<Side>,
 }
 
 impl ComponentInfo {
@@ -202,6 +211,7 @@ impl ComponentInfo {
 			icon: None,
 			preview: None,
 			edit_mode: None,
+			side: None,
 		}
 	}
 }

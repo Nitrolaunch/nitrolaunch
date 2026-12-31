@@ -410,6 +410,7 @@ impl State {
 						name: component.info.name.clone(),
 						merge_mode: None,
 						hash: String::new(),
+						side: None,
 					},
 					subpath: None,
 					name: component
@@ -502,6 +503,7 @@ impl State {
 						name: component.info.name.clone(),
 						merge_mode: Some(ComponentMergeMode::Replace),
 						hash: String::new(),
+						side: None,
 					},
 					subpath: None,
 					name: String::new(),

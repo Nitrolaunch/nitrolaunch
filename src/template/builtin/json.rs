@@ -52,7 +52,8 @@ pub async fn apply(
 			Ok(Some(component))
 		}
 		ComponentApplyMode::Restore => {
-			let component_data = load_structured_data(&component.hash, src_dir)?;
+			let component_data =
+				load_structured_data(&component.hash, src_dir)?.context("Data does not exist")?;
 
 			let dest = dest_dir.join(location_parts);
 			if check_path(&dest) {
@@ -147,14 +148,15 @@ pub async fn remove(
 	let json_path = parse_structured_path(raw_json_path)?;
 	let pretemplate_data = pretemplate_component
 		.map(|component| load_structured_data(&component.hash, storage_dir))
-		.transpose()?;
+		.transpose()?
+		.context("Pretemplate data was not found")?;
 	let merge_mode = component
 		.merge_mode
 		.unwrap_or(ComponentMergeMode::MergeUnder);
 	let mut dest_data: serde_json::Value = json_from_file(&dest)
 		.with_context(|| format!("Failed to read JSON component from {:?}", dest))?;
 	let component_data = if !component.hash.is_empty() {
-		load_structured_data(&component.hash, storage_dir)?
+		load_structured_data(&component.hash, storage_dir)?.context("Data does not exist")?
 	} else {
 		grab_json(&dest_data, &json_path)
 			.with_context(|| {
@@ -190,7 +192,8 @@ pub fn inspect_component(
 	component: &TemplateComponent,
 	storage_dir: &Path,
 ) -> anyhow::Result<ComponentInfo> {
-	let component_data = load_structured_data(&component.hash, storage_dir)?;
+	let component_data =
+		load_structured_data(&component.hash, storage_dir)?.context("Data does not exist")?;
 	Ok(structured_component_info(
 		component.path.clone(),
 		component.name.clone(),
@@ -206,7 +209,8 @@ pub fn get_component_contents(
 ) -> anyhow::Result<ComponentContents> {
 	let (data, path) = match location {
 		ComponentLocation::Storage => {
-			let data = load_structured_data(&component.hash, src_dir)?;
+			let data =
+				load_structured_data(&component.hash, src_dir)?.context("Data does not exist")?;
 			let path = parse_structured_path(subpath.unwrap_or_default())?;
 			(data, path)
 		}
@@ -243,7 +247,8 @@ pub fn edit_component(
 
 	match location {
 		ComponentLocation::Storage => {
-			let mut data = load_structured_data(&component.hash, src_dir)?;
+			let mut data =
+				load_structured_data(&component.hash, src_dir)?.context("Data does not exist")?;
 			let path = parse_structured_path(subpath.unwrap_or_default())?;
 			if grab_json(&data, &path).is_none() {
 				bail!(
@@ -367,6 +372,7 @@ pub fn discover_components(path: &str, dir: &Path) -> anyhow::Result<Vec<Discove
 				icon: Some(icon),
 				preview,
 				edit_mode: Some(ComponentEditMode::Explore),
+				side: None,
 			},
 			has_children: true,
 			is_usable: !file_type.is_dir(),
