@@ -4,7 +4,7 @@ use anyhow::Context;
 use itertools::Itertools;
 use nitro_shared::{
 	io::create_leading_dirs,
-	output::{MessageContents, MessageLevel},
+	output::{MessageContents, MessageLevel, NitroOutput},
 	util::utc_timestamp,
 };
 
@@ -56,6 +56,16 @@ impl Logger {
 		}
 
 		Ok(())
+	}
+}
+
+impl NitroOutput for Logger {
+	fn display_text(&mut self, text: String, level: MessageLevel) {
+		let _ = self.log_message(MessageContents::Simple(text), level);
+	}
+
+	fn display_message(&mut self, message: nitro_shared::output::Message) {
+		let _ = self.log_message(message.contents, message.level);
 	}
 }
 

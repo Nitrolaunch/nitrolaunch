@@ -13,7 +13,7 @@ use nitrolaunch::{
 		tracking::{REMOTE_STATUS_UPDATE_INTERVAL, RunningInstanceEntry, RunningInstanceRegistry},
 	},
 	io::paths::Paths,
-	shared::{id::InstanceID, output::NoOp},
+	shared::id::InstanceID,
 };
 use ratatui::{
 	DefaultTerminal, Frame,
@@ -29,7 +29,7 @@ use tokio::{
 	task::JoinHandle,
 };
 
-use crate::{commands::CmdData, prompt::get_key};
+use crate::{commands::CmdData, output::TerminalOutput, prompt::get_key};
 
 const SPINNER_INTERVAL: Duration = Duration::from_millis(300);
 const RUNTIME_INTERVAL: Duration = Duration::from_secs(1);
@@ -52,6 +52,7 @@ pub async fn run(mut data: CmdData<'_>, mode: Mode) -> anyhow::Result<()> {
 		data.config.take().unwrap(),
 		data.paths.clone(),
 		instances,
+		data.output.logger(),
 	)
 	.await?;
 
@@ -125,6 +126,7 @@ impl<'a> State<'a> {
 		config: Config,
 		paths: Paths,
 		instances: Vec<InstanceID>,
+		o: TerminalOutput,
 	) -> anyhow::Result<Self> {
 		let registry = RunningInstanceRegistry::open(&paths)?;
 		let running_instances: Vec<RunningInstanceEntry> =
@@ -143,6 +145,7 @@ impl<'a> State<'a> {
 			output_tx,
 			logs_tx,
 			focus_rx,
+			o.logger(),
 		)));
 		if let Mode::Monitor = &mode {
 			workers.push(tokio::spawn(status_worker(
@@ -150,6 +153,7 @@ impl<'a> State<'a> {
 				status_plugins,
 				status_tx,
 				registry,
+				o.logger(),
 			)));
 		}
 
@@ -843,6 +847,7 @@ async fn output_worker(
 	output_tx: Sender<InstanceOutput>,
 	logs_tx: Sender<Vec<String>>,
 	mut task_rx: Receiver<Task>,
+	mut o: TerminalOutput,
 ) {
 	let mut focus = None;
 	let mut output_interval = tokio::time::interval(LOCAL_INSTANCE_OUTPUT_UPDATE_RATE);
@@ -862,12 +867,12 @@ async fn output_worker(
 					}
 					Task::SendInput { instance_id, input } => {
 						if let Some(instance) = config.instances.get(&instance_id) {
-							let _ = instance.send_input(&input, None, &paths, &config.plugins, &mut NoOp).await;
+							let _ = instance.send_input(&input, None, &paths, &config.plugins, &mut o).await;
 						}
 					}
 					Task::FetchLogs(instance_id) => {
 						if let Some(instance) = config.instances.get(&instance_id) {
-							let logs = instance.get_logs(&config.plugins, &paths, &mut NoOp).await;
+							let logs = instance.get_logs(&config.plugins, &paths, &mut o).await;
 							if let Ok(logs) = logs {
 								let _ = logs_tx.try_send(logs.into_iter().rev().collect());
 							}
@@ -887,7 +892,7 @@ async fn output_worker(
 						continue;
 					}
 
-					let log = instance.get_log(log_id, &config.plugins, &paths, &mut NoOp).await;
+					let log = instance.get_log(log_id, &config.plugins, &paths, &mut o).await;
 					let log = log.unwrap_or_else(|_| "Failed to fetch log".into());
 					focus.after = log.len() as u64;
 					let _ = output_tx.try_send(InstanceOutput {
@@ -896,7 +901,7 @@ async fn output_worker(
 						process_id: 0,
 						log_id: Some(log_id.clone()),
 					});
-				} else if let Ok(output) = instance.get_output(focus.after, &paths, &config.plugins, &mut NoOp).await {
+				} else if let Ok(output) = instance.get_output(focus.after, &paths, &config.plugins, &mut o).await {
 					if output.process_id != focus.process_id {
 						focus.after = 0;
 						focus.process_id = output.process_id;
@@ -920,6 +925,7 @@ async fn status_worker(
 	plugins: nitrolaunch::plugin::PluginManager,
 	status_tx: tokio::sync::watch::Sender<Vec<RunningInstanceEntry>>,
 	mut registry: RunningInstanceRegistry,
+	mut o: TerminalOutput,
 ) {
 	let mut local_status_interval = tokio::time::interval(Duration::from_millis(150));
 	let mut remote_status_interval = tokio::time::interval(REMOTE_STATUS_UPDATE_INTERVAL);
@@ -927,13 +933,13 @@ async fn status_worker(
 		tokio::select! {
 			_ = local_status_interval.tick() => {
 				let _ = registry.reread();
-				let _ = registry.update_from_plugins(false, &plugins, &paths, &mut NoOp).await;
+				let _ = registry.update_from_plugins(false, &plugins, &paths, &mut o).await;
 				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
 			_ = remote_status_interval.tick() => {
 				let _ = registry.reread();
-				let _ = registry.update_from_plugins(true, &plugins, &paths, &mut NoOp).await;
+				let _ = registry.update_from_plugins(true, &plugins, &paths, &mut o).await;
 				status_tx.send_replace(registry.iter_entries().cloned().collect());
 				let _ = registry.write();
 			}
