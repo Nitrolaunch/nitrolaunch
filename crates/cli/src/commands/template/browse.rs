@@ -10,7 +10,11 @@ use nitrolaunch::{
 		ComponentMergeMode, DiscoveredComponent, TemplateComponent, format::ComponentFormat,
 	},
 	io::paths::Paths,
-	shared::{control::Control, id::TemplateID, output::NoOp},
+	shared::{
+		control::Control,
+		id::TemplateID,
+		output::{MessageContents, NitroOutput, NoOp},
+	},
 	template::{Template, edit_component, get_component_contents, load_formats},
 };
 use ratatui::{
@@ -29,7 +33,7 @@ use tokio::{
 use crate::{
 	commands::CmdData,
 	control::{ControlEditor, ControlEditorEvent},
-	output::{char_width, fit_message_width, icon},
+	output::{TerminalOutput, char_width, fit_message_width, icon},
 	prompt::{get_key, pick_instance, pick_template},
 };
 
@@ -61,6 +65,7 @@ pub async fn run_instance(data: &mut CmdData<'_>, instance: Option<String>) -> a
 			instance_dir,
 		},
 		formats,
+		data.output.logger(),
 	);
 
 	ratatui::run(move |terminal| renderer(terminal, state)).context("Failed to run app")
@@ -91,6 +96,7 @@ pub async fn run_template(data: &mut CmdData<'_>, template: Option<String>) -> a
 			components,
 		},
 		formats,
+		data.output.logger(),
 	);
 
 	ratatui::run(move |terminal| renderer(terminal, state)).context("Failed to run app")
@@ -149,6 +155,7 @@ impl ComponentSet {
 }
 
 struct State {
+	o: TerminalOutput,
 	worker: JoinHandle<()>,
 	worker_state: WorkerState,
 	worker_state_rx: Receiver<WorkerState>,
@@ -171,7 +178,13 @@ struct State {
 }
 
 impl State {
-	fn new(config: Config, paths: Paths, mode: BrowseMode, formats: Vec<ComponentFormat>) -> Self {
+	fn new(
+		config: Config,
+		paths: Paths,
+		mode: BrowseMode,
+		formats: Vec<ComponentFormat>,
+		o: TerminalOutput,
+	) -> Self {
 		let (state_tx, worker_state_rx) = tokio::sync::mpsc::channel(8);
 		let (task_tx, task_rx) = tokio::sync::mpsc::channel(8);
 		let (results_tx, results_rx) = tokio::sync::mpsc::channel(8);
@@ -184,6 +197,7 @@ impl State {
 			task_rx,
 			results_tx,
 			edit_results_tx,
+			o.logger(),
 		));
 
 		let mut format_list_state = ListState::default();
@@ -192,6 +206,7 @@ impl State {
 		component_list_state.select_first();
 
 		let mut state = Self {
+			o,
 			worker,
 			worker_state: WorkerState::Idle,
 			worker_state_rx,
@@ -704,6 +719,9 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 		let mut should_render = false;
 
 		if let Ok(worker_state) = state.worker_state_rx.try_recv() {
+			if let WorkerState::Error(e) = &worker_state {
+				state.o.display(MessageContents::Error(e.clone()));
+			}
 			state.worker_state = worker_state;
 			should_render = true;
 		}
@@ -1164,6 +1182,7 @@ async fn worker_thread(
 	mut task_rx: Receiver<Task>,
 	results_tx: Sender<ComponentResult>,
 	edit_results_tx: Sender<EditResult>,
+	mut o: TerminalOutput,
 ) {
 	while let Some(task) = task_rx.recv().await {
 		let _ = state_tx.try_send(WorkerState::Running);
@@ -1180,7 +1199,7 @@ async fn worker_thread(
 						instance_config,
 						&paths,
 						&config.plugins,
-						&mut NoOp,
+						&mut o,
 					)
 					.await
 					.map(|components| ComponentSet::Discovered(components.into_iter().collect())),
@@ -1202,7 +1221,7 @@ async fn worker_thread(
 						&components,
 						&paths,
 						&config.plugins,
-						&mut NoOp,
+						&mut o,
 					)
 					.await
 					.map(|infos| {
@@ -1247,7 +1266,7 @@ async fn worker_thread(
 							&InstanceConfig::default(),
 							&paths,
 							&config.plugins,
-							&mut NoOp,
+							&mut o,
 						)
 						.await
 						.and_then(|contents| match contents {
@@ -1311,7 +1330,7 @@ async fn worker_thread(
 						let _ = state_tx.try_send(WorkerState::Success);
 					}
 					Err(error) => {
-						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+						let _ = state_tx.try_send(WorkerState::Error(format!("{error:?}")));
 					}
 				}
 			}
@@ -1354,7 +1373,7 @@ async fn worker_thread(
 										is_still_used,
 										&paths,
 										&config.plugins,
-										&mut NoOp,
+										&mut o,
 									)
 									.await
 									.map(Some)
@@ -1364,20 +1383,20 @@ async fn worker_thread(
 					}
 				};
 				if let Err(e) = &result {
-					let _ = state_tx.try_send(WorkerState::Error(e.to_string()));
+					let _ = state_tx.try_send(WorkerState::Error(format!("{e:?}")));
 				} else {
 					let _ = edit_results_tx.try_send(EditResult::Saved);
 					let _ = state_tx.try_send(WorkerState::Success);
 				}
 			}
 			Task::RemoveComponent(target) => {
-				match remove(&target, &mut config, &mode, &paths).await {
+				match remove(&target, &mut config, &mode, &paths, &mut o).await {
 					Ok(template_components) => {
 						let _ = edit_results_tx.try_send(EditResult::Removed(template_components));
 						let _ = state_tx.try_send(WorkerState::Success);
 					}
 					Err(error) => {
-						let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+						let _ = state_tx.try_send(WorkerState::Error(format!("{error:?}")));
 					}
 				}
 			}
@@ -1390,6 +1409,7 @@ async fn remove(
 	config: &mut Config,
 	mode: &BrowseMode,
 	paths: &Paths,
+	o: &mut TerminalOutput,
 ) -> anyhow::Result<Option<Vec<TemplateComponent>>> {
 	match mode {
 		BrowseMode::Instance {
@@ -1406,7 +1426,7 @@ async fn remove(
 				ComponentLocation::Instance,
 				paths,
 				&config.plugins,
-				&mut NoOp,
+				o,
 			)
 			.await
 			.map(|()| None)
@@ -1429,7 +1449,7 @@ async fn remove(
 						is_still_used,
 						paths,
 						&config.plugins,
-						&mut NoOp,
+						o,
 					)
 					.await?;
 			} else {
@@ -1453,7 +1473,7 @@ fn send_task_result(
 			let _ = results_tx.try_send((key, components));
 		}
 		Err(error) => {
-			let _ = state_tx.try_send(WorkerState::Error(error.to_string()));
+			let _ = state_tx.try_send(WorkerState::Error(format!("{error:?}")));
 			let _ = results_tx.try_send((key, empty));
 		}
 	}

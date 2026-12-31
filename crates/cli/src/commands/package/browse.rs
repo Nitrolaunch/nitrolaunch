@@ -32,7 +32,7 @@ use nitrolaunch::{
 		Side, UpdateDepth,
 		id::{InstanceID, TemplateID},
 		loaders::Loader,
-		output::NoOp,
+		output::{MessageContents, NitroOutput, NoOp},
 		pkg::{ArcPkgReq, PackageCategory, PackageKind, PackageSearchParameters, PackageStability},
 		util::to_string_json,
 		versions::{VersionPattern, parse_single_versioned_string},
@@ -59,7 +59,7 @@ use tokio::{
 use crate::{
 	commands::{CmdData, modpack::install_into_config},
 	image_cache::{ImageCache, crop_image_to_ratio},
-	output::fit_message_width,
+	output::{TerminalOutput, fit_message_width},
 	prompt::get_key,
 };
 
@@ -129,6 +129,7 @@ pub async fn run(
 		loaders,
 		instances,
 		templates,
+		data.output.logger(),
 	)?;
 
 	ratatui::run(move |terminal| renderer(terminal, state)).context("Failed to run app")
@@ -181,6 +182,7 @@ async fn create_filters(
 
 /// State for the application
 struct State<'a> {
+	o: TerminalOutput,
 	/// Handle for worker thread
 	worker: JoinHandle<()>,
 	/// Current state of the worker thread
@@ -248,6 +250,7 @@ impl<'a> State<'a> {
 		loaders: Vec<Loader>,
 		instances: Vec<InstanceID>,
 		templates: Vec<TemplateID>,
+		o: TerminalOutput,
 	) -> anyhow::Result<Self> {
 		// Get info
 
@@ -265,6 +268,7 @@ impl<'a> State<'a> {
 			task_rx,
 			results_tx,
 			package_info_tx,
+			o.logger(),
 		));
 
 		// Search bar
@@ -282,6 +286,7 @@ impl<'a> State<'a> {
 		package_list_state.select_first();
 
 		let mut out = Self {
+			o,
 			worker: handle,
 			worker_state: WorkerState::Idle,
 			worker_state_rx: state_rx,
@@ -550,6 +555,9 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State<'_>) -> anyhow::Res
 
 		// Check for results or state updates
 		if let Ok(update) = state.worker_state_rx.try_recv() {
+			if let WorkerState::Error(error) = &update {
+				state.o.display(MessageContents::Error(error.clone()));
+			}
 			state.worker_state = update;
 			should_render = true;
 		}
@@ -1643,6 +1651,7 @@ async fn worker_thread(
 	mut task_rx: Receiver<Task>,
 	results_tx: Sender<PackageMultiSearchResults>,
 	package_info_tx: Sender<PackageInfo>,
+	mut o: TerminalOutput,
 ) {
 	let client = Client::new();
 
@@ -1661,7 +1670,7 @@ async fn worker_thread(
 						config.packages.clone(),
 						&paths,
 						&client,
-						&mut NoOp,
+						&mut o,
 					)
 					.await;
 
@@ -1676,7 +1685,7 @@ async fn worker_thread(
 				}
 			}
 			Task::FetchPackageInfo(req) => {
-				let pkg = config.packages.get(&req, &paths, &client, &mut NoOp).await;
+				let pkg = config.packages.get(&req, &paths, &client, &mut o).await;
 				let pkg = match pkg {
 					Ok(pkg) => pkg,
 					Err(e) => {
@@ -1748,14 +1757,14 @@ async fn worker_thread(
 							Some(Side::Client),
 							&config,
 							&paths,
-							&mut NoOp,
+							&mut o,
 						)
 						.await;
 						let instance_config = match instance_config {
 							Ok(instance_config) => instance_config,
 							Err(e) => {
 								let _ = state_tx.try_send(WorkerState::Error(format!(
-									"Failed to import modpack: {e}"
+									"Failed to import modpack: {e:?}"
 								)));
 								continue;
 							}
@@ -1775,12 +1784,12 @@ async fn worker_thread(
 					vec![modification],
 					&paths,
 					&config.plugins,
-					&mut NoOp,
+					&mut o,
 				)
 				.await
 				{
 					let _ = state_tx
-						.try_send(WorkerState::Error(format!("Failed to write config: {e}")));
+						.try_send(WorkerState::Error(format!("Failed to write config: {e:?}")));
 				}
 
 				let _ = state_tx.try_send(WorkerState::Success);

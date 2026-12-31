@@ -36,6 +36,7 @@ pub struct TerminalOutput {
 	level: MessageLevel,
 	translation_map: Option<TranslationMap>,
 	auto_yes: bool,
+	logging_only: bool,
 }
 
 #[async_trait::async_trait]
@@ -45,7 +46,10 @@ impl NitroOutput for TerminalOutput {
 	}
 
 	fn display_message(&mut self, message: Message) {
-		let _ = self.tx.send(Event::Message(message));
+		let _ = self.tx.send(Event::Message {
+			message,
+			log_only: self.logging_only,
+		});
 	}
 
 	fn start_process(&mut self) {
@@ -145,6 +149,7 @@ impl NitroOutput for TerminalOutput {
 			level: MessageLevel::Important,
 			translation_map: None,
 			auto_yes: self.auto_yes,
+			logging_only: self.logging_only,
 			_output_task: None,
 		})
 	}
@@ -164,6 +169,7 @@ impl TerminalOutput {
 			level: MessageLevel::Important,
 			translation_map: None,
 			auto_yes: false,
+			logging_only: false,
 			_output_task: Some(task),
 		})
 	}
@@ -182,6 +188,19 @@ impl TerminalOutput {
 	/// Set whether to automatically answer yes to all prompts.
 	pub fn set_auto_yes(&mut self, auto_yes: bool) {
 		self.auto_yes = auto_yes;
+	}
+
+	/// Gets a copy of this output that only logs messages
+	pub fn logger(&self) -> Self {
+		Self {
+			tx: self.tx.clone(),
+			rx: self.rx.resubscribe(),
+			level: MessageLevel::Important,
+			translation_map: None,
+			auto_yes: self.auto_yes,
+			logging_only: true,
+			_output_task: None,
+		}
 	}
 
 	/// Shuts down the output task and waits until it is finished
@@ -319,8 +338,12 @@ impl OutputTask {
 							}
 							let _ = self.logger.log_message(MessageContents::Simple(text), level);
 						}
-						Event::Message(message) => {
-							self.display(message);
+						Event::Message { message, log_only } => {
+							if log_only {
+								let _ = self.logger.log_message(message.contents, message.level);
+							} else {
+								self.display(message);
+							}
 						}
 						Event::StartProcess => self.start_process(),
 						Event::EndProcess => self.end_process(),
@@ -549,7 +572,10 @@ impl OutputTask {
 
 enum Event {
 	Print(String, MessageLevel),
-	Message(Message),
+	Message {
+		message: Message,
+		log_only: bool,
+	},
 	StartProcess,
 	EndProcess,
 	StartSection,
