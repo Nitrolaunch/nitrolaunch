@@ -1,7 +1,5 @@
 /// Writing to the options.txt file
 mod file;
-/// Dealing with configured keybinds
-pub(crate) mod keybinds;
 
 pub use file::create_keys;
 pub use file::read_options_txt;
@@ -13,8 +11,8 @@ use nitro_shared::util::{DefaultExt, ToInt};
 use serde::Deserialize;
 use serde::Serialize;
 
-use self::keybinds::Keybind;
 use super::read::EnumOrNumber;
+use nitro_shared::keybinds::Keybind;
 
 // I do not want to document all of these
 pub use deser::*;

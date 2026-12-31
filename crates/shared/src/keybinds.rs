@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use nitro_shared::util::ToInt;
+use crate::util::ToInt;
 #[cfg(feature = "schema")]
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -165,6 +165,7 @@ static KEYBIND_REGISTRY: &[(Keybind, &str, Option<i32>)] = &[
 #[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq, Copy)]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[allow(missing_docs)]
 pub enum Keybind {
 	Unbound,
 	MouseLeft,
@@ -323,6 +324,7 @@ impl ToInt for Keybind {
 }
 
 impl Keybind {
+	/// Parse a keybind from a legacy integer keycode.
 	pub fn from_int(value: i32) -> Option<Self> {
 		KEYBIND_REGISTRY
 			.iter()
@@ -330,6 +332,7 @@ impl Keybind {
 			.map(|(keybind, _, _)| *keybind)
 	}
 
+	/// Parse a keybind from a Minecraft key identifier.
 	pub fn from_str(value: &str) -> Option<Self> {
 		KEYBIND_REGISTRY
 			.iter()
