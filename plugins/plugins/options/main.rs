@@ -143,10 +143,7 @@ fn main() -> anyhow::Result<()> {
 			if !is_option_component(&arg.component) {
 				bail!("Component is not an option component");
 			}
-			let side = arg
-				.component
-				.side
-				.context("Option component side is unavailable")?;
+			let side = arg.config.side.unwrap_or(Side::Client);
 			let version_info = version_info(arg.config.version.as_ref());
 			let format = OptionFormat::new(side, version_info, 4671);
 			format
@@ -166,10 +163,7 @@ fn main() -> anyhow::Result<()> {
 			if !is_option_component(&arg.component) {
 				bail!("Component is not an option component");
 			}
-			let side = arg
-				.component
-				.side
-				.context("Option component side is unavailable")?;
+			let side = arg.config.side.unwrap_or(Side::Client);
 			let version_info = version_info(arg.config.version.as_ref());
 			let mut format = OptionFormat::new(side, version_info, 4671);
 			format
