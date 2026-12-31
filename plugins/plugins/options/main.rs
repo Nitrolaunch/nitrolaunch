@@ -122,7 +122,13 @@ fn main() -> anyhow::Result<()> {
 				info.preview = match contents {
 					ComponentContents::Control { value, .. } => Some(value.to_string()),
 					ComponentContents::Text(text) => Some(text),
-					ComponentContents::Explore(_) => None,
+					ComponentContents::Explore(children) => {
+						let count = children.len();
+						Some(format!(
+							"{count} {}",
+							if count == 1 { "option" } else { "options" }
+						))
+					}
 				};
 				infos.push(info);
 			}
@@ -141,7 +147,8 @@ fn main() -> anyhow::Result<()> {
 				.component
 				.side
 				.context("Option component side is unavailable")?;
-			let format = OptionFormat::new(side, version_info(None), 4671);
+			let version_info = version_info(arg.config.version.as_ref());
+			let format = OptionFormat::new(side, version_info, 4671);
 			format
 				.get_contents(
 					&arg.component,
@@ -163,7 +170,8 @@ fn main() -> anyhow::Result<()> {
 				.component
 				.side
 				.context("Option component side is unavailable")?;
-			let mut format = OptionFormat::new(side, version_info(None), 4671);
+			let version_info = version_info(arg.config.version.as_ref());
+			let mut format = OptionFormat::new(side, version_info, 4671);
 			format
 				.edit(
 					&arg.component,
@@ -194,7 +202,7 @@ fn version_info(version: Option<&MinecraftVersionDeser>) -> VersionInfo {
 		None => String::new(),
 	};
 	VersionInfo {
+		versions: vec![version.clone()],
 		version,
-		versions: Vec::new(),
 	}
 }

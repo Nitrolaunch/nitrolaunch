@@ -216,6 +216,15 @@ impl OptionFormat {
 			value,
 		);
 		info.edit_mode = Some(ComponentEditMode::Explore);
+		let option_count = value.as_object().map_or(0, serde_json::Map::len);
+		info.preview = Some(format!(
+			"{option_count} {}",
+			if option_count == 1 {
+				"option"
+			} else {
+				"options"
+			}
+		));
 		info
 	}
 
@@ -297,6 +306,7 @@ impl OptionFormat {
 			}
 			OptionPath::Option(_) | OptionPath::Custom(Some(_)) => {}
 		}
+		children.sort_by_key(|(info, _, has_children)| (!*has_children, info.name.clone()));
 		Ok(children)
 	}
 
@@ -766,6 +776,27 @@ mod tests {
 		});
 
 		let children = format.exploration_children("", &data).unwrap();
+		assert_eq!(
+			children
+				.iter()
+				.map(|(info, _, _)| info.path.as_str())
+				.collect::<Vec<_>>(),
+			vec![
+				"chat",
+				"control",
+				"keybinds",
+				"skin",
+				"sound",
+				"stream",
+				"video",
+				"difficulty"
+			]
+		);
+		let video_section = children
+			.iter()
+			.find(|(info, _, _)| info.path == "video")
+			.unwrap();
+		assert_eq!(video_section.0.preview.as_deref(), Some("1 option"));
 		let discovered_sections = children
 			.iter()
 			.filter(|(_, _, has_children)| *has_children)

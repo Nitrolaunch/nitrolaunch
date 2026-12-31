@@ -1599,6 +1599,8 @@ pub struct GetComponentContentsArg {
 	/// The location of the component. For instance components, `subpath` is
 	/// normally `None` and `component.path` identifies the selected component.
 	pub location: ComponentLocation,
+	/// The configuration of the instance, if applicable
+	pub config: InstanceConfig,
 	/// The directory to get the contents from, either the blob storage directory or instance directory
 	pub src_dir: String,
 }
@@ -1632,4 +1634,6 @@ pub struct EditComponentArg {
 	/// Whether the component data with this hash is used in other templates.
 	/// If this is false, the old data before editing can be removed from storage.
 	pub is_still_used: bool,
+	/// The configuration of the instance, if applicable
+	pub config: InstanceConfig,
 }
