@@ -244,6 +244,7 @@ impl Template {
 			&storage_dir,
 			edit,
 			is_still_used,
+			&InstanceConfig::default(),
 			paths,
 			plugins,
 			o,
@@ -384,7 +385,6 @@ pub async fn discover_components(
 /// Gets information about components from storage
 pub async fn inspect_components(
 	components: &[TemplateComponent],
-	_config: &InstanceConfig,
 	paths: &Paths,
 	plugins: &PluginManager,
 	o: &mut impl NitroOutput,
@@ -425,6 +425,7 @@ pub async fn get_component_contents(
 	subpath: Option<&str>,
 	location: nitro_instance::template::ComponentLocation,
 	src_dir: &Path,
+	config: &InstanceConfig,
 	paths: &Paths,
 	plugins: &PluginManager,
 	o: &mut impl NitroOutput,
@@ -435,6 +436,7 @@ pub async fn get_component_contents(
 			subpath: subpath.map(str::to_owned),
 			location,
 			src_dir: src_dir.to_string_lossy().to_string(),
+			config: config.clone(),
 		};
 
 		let result = plugins
@@ -455,6 +457,7 @@ pub async fn edit_component(
 	src_dir: &Path,
 	edit: ComponentEdit,
 	is_still_used: bool,
+	config: &InstanceConfig,
 	paths: &Paths,
 	plugins: &PluginManager,
 	o: &mut impl NitroOutput,
@@ -467,6 +470,7 @@ pub async fn edit_component(
 			src_dir: src_dir.to_string_lossy().to_string(),
 			edit,
 			is_still_used,
+			config: config.clone(),
 		};
 
 		let result = plugins

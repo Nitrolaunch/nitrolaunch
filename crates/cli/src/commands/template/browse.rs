@@ -75,7 +75,6 @@ pub async fn run_template(data: &mut CmdData<'_>, template: Option<String>) -> a
 		.get(&template_id)
 		.with_context(|| format!("Unknown template '{template_id}'"))?;
 	let components: Arc<[_]> = Arc::from(template.components().to_vec());
-	let instance_config = template.config().instance.clone();
 	let mut formats = load_formats(&data.paths, &config.plugins, data.output).await?;
 	formats.retain(|format| {
 		components
@@ -89,7 +88,6 @@ pub async fn run_template(data: &mut CmdData<'_>, template: Option<String>) -> a
 		data.paths.clone(),
 		BrowseMode::Template {
 			id: template_id.to_string(),
-			instance_config,
 			components,
 		},
 		formats,
@@ -129,7 +127,6 @@ enum BrowseMode {
 	},
 	Template {
 		id: String,
-		instance_config: InstanceConfig,
 		components: Arc<[TemplateComponent]>,
 	},
 }
@@ -1191,11 +1188,8 @@ async fn worker_thread(
 			}
 			Task::Inspect { components, key } => {
 				let result = match &mode {
-					BrowseMode::Template {
-						instance_config, ..
-					} => nitrolaunch::template::inspect_components(
+					BrowseMode::Template { .. } => nitrolaunch::template::inspect_components(
 						&components,
-						instance_config,
 						&paths,
 						&config.plugins,
 						&mut NoOp,
@@ -1240,6 +1234,7 @@ async fn worker_thread(
 							subpath.as_deref(),
 							ComponentLocation::Storage,
 							&storage_dir,
+							&InstanceConfig::default(),
 							&paths,
 							&config.plugins,
 							&mut NoOp,
@@ -1266,12 +1261,16 @@ async fn worker_thread(
 			}
 			Task::GetContents(target) => {
 				let result = match &mode {
-					BrowseMode::Instance { instance_dir, .. } => {
+					BrowseMode::Instance {
+						instance_dir,
+						instance_config,
+					} => {
 						get_component_contents(
 							&target.component,
 							target.subpath.as_deref(),
 							ComponentLocation::Instance,
 							instance_dir,
+							instance_config,
 							&paths,
 							&config.plugins,
 							&mut NoOp,
@@ -1285,6 +1284,7 @@ async fn worker_thread(
 							target.subpath.as_deref(),
 							ComponentLocation::Storage,
 							&storage_dir,
+							&InstanceConfig::default(),
 							&paths,
 							&config.plugins,
 							&mut NoOp,
@@ -1307,7 +1307,10 @@ async fn worker_thread(
 			}
 			Task::EditContents { target, edit } => {
 				let result = match &mode {
-					BrowseMode::Instance { instance_dir, .. } => {
+					BrowseMode::Instance {
+						instance_dir,
+						instance_config,
+					} => {
 						edit_component(
 							&target.component,
 							target.subpath.as_deref(),
@@ -1315,6 +1318,7 @@ async fn worker_thread(
 							instance_dir,
 							edit,
 							false,
+							instance_config,
 							&paths,
 							&config.plugins,
 							&mut NoOp,
