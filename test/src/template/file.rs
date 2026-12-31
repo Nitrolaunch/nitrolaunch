@@ -8,8 +8,8 @@ use nitrolaunch::{
 	template::{
 		Template,
 		builtin::{
-			apply_builtin_component, edit_component, get_component_contents,
-			remove_builtin_component,
+			apply_builtin_component, discover_builtin_components, edit_component,
+			get_component_contents, remove_builtin_component,
 		},
 	},
 };
@@ -58,6 +58,40 @@ pub async fn directory_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Res
 		component.hash,
 		"9fa1422c5e92585a9a6359dbdcc194e4d871b76902aee8c37f774bc722168994".to_owned(),
 		"directory component hash remains stable",
+	)
+}
+
+#[cfg(unix)]
+pub async fn file_component_discovery_skips_symlinks(rt: &TestRuntime) -> anyhow::Result<()> {
+	use std::os::unix::fs::symlink;
+
+	let instance = rt.paths.data.join("instance");
+	std::fs::create_dir_all(instance.join("settings"))?;
+	std::fs::write(instance.join("options.txt"), "options")?;
+	std::fs::write(instance.join("settings/config.txt"), "config")?;
+	symlink(
+		instance.join("missing-target"),
+		instance.join("broken-link"),
+	)?;
+
+	let root = discover_builtin_components("file", "", &instance).await?;
+	assert_eq(
+		root.len(),
+		2,
+		"broken symlink is excluded from root discovery",
+	)?;
+	assert(
+		root.iter()
+			.all(|component| component.info.path != "broken-link"),
+		"broken symlink is not listed",
+	)?;
+
+	let settings = discover_builtin_components("file", "settings", &instance).await?;
+	assert_eq(settings.len(), 1, "nested files remain discoverable")?;
+	assert_eq(
+		settings[0].info.path.as_str(),
+		"settings/config.txt",
+		"nested file path",
 	)
 }
 

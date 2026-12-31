@@ -515,12 +515,20 @@ impl FileFormat {
 
 				let mut children = Vec::with_capacity(entries.len());
 				for entry in entries {
+					let file_type = entry.file_type()?;
+					if file_type.is_symlink() {
+						continue;
+					}
 					let path = entry.path();
-					let metadata = entry.metadata()?;
-					let is_directory = metadata.is_dir();
+					let is_directory = file_type.is_dir();
 					let name = entry.file_name().to_string_lossy().into_owned();
 					let child_path = Path::new(parent_path).join(&name);
 					let child_path_string = child_path.to_string_lossy().into_owned();
+					let preview = if is_directory {
+						None
+					} else {
+						Some(entry.metadata()?.len() as usize)
+					};
 					let has_children = if is_directory {
 						std::fs::read_dir(&path)?.next().transpose()?.is_some()
 					} else {
@@ -547,7 +555,7 @@ impl FileFormat {
 								&child_path_string,
 								Some(&name),
 								is_directory,
-								(!is_directory).then_some(metadata.len() as usize),
+								preview,
 							),
 							has_children,
 							is_usable: !is_directory,
@@ -898,13 +906,16 @@ fn index_directory_path(path: &Path) -> anyhow::Result<DirectoryArchiveIndex> {
 			.collect::<anyhow::Result<Vec<_>>>()?;
 		entries.sort_by_key(|entry| entry.file_name());
 		for entry in entries {
+			let file_type = entry.file_type()?;
+			if file_type.is_symlink() {
+				continue;
+			}
 			let entry_path = entry.path();
 			let child = relative.join(entry.file_name());
-			let metadata = entry.metadata()?;
-			if metadata.is_dir() {
+			if file_type.is_dir() {
 				index.directories.insert(child.clone());
 				add_entries(&entry_path, &child, index)?;
-			} else if metadata.is_file() {
+			} else {
 				let contents = std::fs::read(entry_path)?;
 				index
 					.file_hashes
@@ -951,8 +962,12 @@ fn hash_file(path: &Path, is_directory: bool) -> anyhow::Result<[u8; 32]> {
 		let mut entries = std::fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
 		entries.sort_by_key(|entry| entry.file_name());
 		for entry in entries {
+			let file_type = entry.file_type()?;
+			if file_type.is_symlink() {
+				continue;
+			}
 			hasher.update(entry.file_name().to_string_lossy().as_bytes());
-			if entry.file_type()?.is_dir() {
+			if file_type.is_dir() {
 				hasher.update(b"dir");
 				hasher.update(&hash_file(&entry.path(), true)?);
 			} else {

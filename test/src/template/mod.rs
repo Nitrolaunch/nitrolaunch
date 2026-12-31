@@ -8,6 +8,8 @@ pub use apply::{
 	apply_updates_component_merge_mode, apply_updates_component_path, apply_with_existing_lock,
 	apply_without_lock,
 };
+#[cfg(unix)]
+pub use file::file_component_discovery_skips_symlinks;
 pub use file::{
 	directory_component_hash_is_stable, directory_merge_over_existing,
 	directory_merge_over_missing, directory_merge_under_existing, directory_merge_under_missing,

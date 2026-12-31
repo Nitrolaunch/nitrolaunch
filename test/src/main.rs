@@ -42,6 +42,8 @@ async fn main() -> ExitCode {
 	run_test!(template::apply_updates_component_path);
 	run_test!(template::apply_updates_component_merge_mode);
 	run_test!(template::file_component_hash_is_stable);
+	#[cfg(unix)]
+	run_test!(template::file_component_discovery_skips_symlinks);
 	run_test!(template::directory_component_hash_is_stable);
 	run_test!(template::file_merge_under_existing);
 	run_test!(template::file_merge_under_missing);
