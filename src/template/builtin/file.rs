@@ -375,6 +375,12 @@ impl ComponentFormatImpl for FileFormat {
 		self.directory_children(data, &subcomponent.component.info.path, populate_contents)
 	}
 
+	async fn exists_in_instance(&self, path: &str, instance_dir: &Path) -> anyhow::Result<bool> {
+		self.check_path(path)?;
+		let path = instance_dir.join(path);
+		Ok(tokio::fs::try_exists(&path).await?)
+	}
+
 	fn should_save_pretemplate(&self, merge_mode: ComponentMergeMode, data: &Self::Data) -> bool {
 		match data {
 			FileComponentData::File(..) => !matches!(
