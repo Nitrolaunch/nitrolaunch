@@ -1,7 +1,9 @@
+use anyhow::Context;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use nitrolaunch::shared::{
 	NitroIcon, SubstringExt,
 	control::{Control, ControlSchema, ControlledConfig, Variant},
+	keybinds::Keybind,
 };
 use ratatui::{
 	Frame,
@@ -14,7 +16,7 @@ use ratatui::{
 	widgets::{Block, Clear, List, ListItem, ListState, Paragraph},
 };
 use ratatui_textarea::TextArea;
-use serde_json::Value;
+use serde_json::{Value, from_value, to_value};
 
 use crate::output::icon;
 
@@ -170,6 +172,7 @@ pub struct ControlEditor {
 enum EditorState {
 	Boolean,
 	Text(TextArea<'static>),
+	Keybind(Keybind),
 	Choice {
 		selected: usize,
 		checked: Vec<bool>,
@@ -214,11 +217,15 @@ impl ControlEditor {
 			| ControlSchema::Number { .. }
 			| ControlSchema::StringList
 			| ControlSchema::Json
-			| ControlSchema::List { .. }
-			| ControlSchema::Keybind => {
+			| ControlSchema::List { .. } => {
 				let text = editor_text(&control.schema, &value);
 				EditorState::Text(TextArea::new(text.lines().map(str::to_owned).collect()))
 			}
+			ControlSchema::Keybind => EditorState::Keybind(if value.is_null() {
+				Keybind::Unbound
+			} else {
+				from_value(value.clone()).context("Invalid keybind value")?
+			}),
 			ControlSchema::CopyButton { .. } | ControlSchema::Section => {
 				anyhow::bail!("Control '{}' cannot be edited", control.name);
 			}
@@ -252,6 +259,10 @@ impl ControlEditor {
 				frame.render_widget(Paragraph::new(state).centered(), editor_area);
 			}
 			EditorState::Text(text) => frame.render_widget(text, editor_area),
+			EditorState::Keybind(keybind) => frame.render_widget(
+				Paragraph::new(format!("{keybind:?}")).centered(),
+				editor_area,
+			),
 			EditorState::Choice {
 				selected, checked, ..
 			} => {
@@ -283,6 +294,9 @@ impl ControlEditor {
 					Span::from("space to toggle; enter to apply; esc to cancel")
 				}
 				EditorState::Text(_) => Span::from("ctrl+enter to apply; esc to cancel"),
+				EditorState::Keybind(_) => {
+					Span::from("press a key to bind; ctrl+enter to apply; esc to cancel")
+				}
 			},
 		};
 		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);
@@ -319,6 +333,28 @@ impl ControlEditor {
 					ControlEditorEvent::Pending
 				}
 			}
+			EditorState::Keybind(keybind) => {
+				if input.code == KeyCode::Enter && input.modifiers.contains(KeyModifiers::CONTROL) {
+					match to_value(*keybind) {
+						Ok(value) => ControlEditorEvent::Save(value),
+						Err(error) => {
+							self.error = Some(format!("Failed to encode keybind: {error}"));
+							ControlEditorEvent::Pending
+						}
+					}
+				} else if input
+					.modifiers
+					.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+				{
+					self.error = Some("Keybinds do not support modifier combinations".to_string());
+					ControlEditorEvent::Pending
+				} else if let Some(pressed) = keybind_from_key(input.code) {
+					*keybind = pressed;
+					ControlEditorEvent::Pending
+				} else {
+					ControlEditorEvent::Pending
+				}
+			}
 			EditorState::Choice {
 				selected,
 				checked,
@@ -352,7 +388,7 @@ impl ControlEditor {
 	fn popup_area(&self, area: Rect) -> Rect {
 		let name_width = self.control.name.chars().count().saturating_add(4);
 		let (content_width, height) = match &self.state {
-			EditorState::Boolean => (36, 7),
+			EditorState::Boolean | EditorState::Keybind(_) => (40, 7),
 			EditorState::Text(_) => (58, 9),
 			EditorState::Choice { .. } => {
 				let (variant_width, variant_count) = match &self.control.schema {
@@ -383,6 +419,128 @@ impl ControlEditor {
 			width,
 			height,
 		)
+	}
+}
+
+fn keybind_from_key(code: KeyCode) -> Option<Keybind> {
+	match code {
+		KeyCode::Char(character) => match character.to_ascii_lowercase() {
+			'0' => Some(Keybind::Num0),
+			'1' => Some(Keybind::Num1),
+			'2' => Some(Keybind::Num2),
+			'3' => Some(Keybind::Num3),
+			'4' => Some(Keybind::Num4),
+			'5' => Some(Keybind::Num5),
+			'6' => Some(Keybind::Num6),
+			'7' => Some(Keybind::Num7),
+			'8' => Some(Keybind::Num8),
+			'9' => Some(Keybind::Num9),
+			'a' => Some(Keybind::A),
+			'b' => Some(Keybind::B),
+			'c' => Some(Keybind::C),
+			'd' => Some(Keybind::D),
+			'e' => Some(Keybind::E),
+			'f' => Some(Keybind::F),
+			'g' => Some(Keybind::G),
+			'h' => Some(Keybind::H),
+			'i' => Some(Keybind::I),
+			'j' => Some(Keybind::J),
+			'k' => Some(Keybind::K),
+			'l' => Some(Keybind::L),
+			'm' => Some(Keybind::M),
+			'n' => Some(Keybind::N),
+			'o' => Some(Keybind::O),
+			'p' => Some(Keybind::P),
+			'q' => Some(Keybind::Q),
+			'r' => Some(Keybind::R),
+			's' => Some(Keybind::S),
+			't' => Some(Keybind::T),
+			'u' => Some(Keybind::U),
+			'v' => Some(Keybind::V),
+			'w' => Some(Keybind::W),
+			'x' => Some(Keybind::X),
+			'y' => Some(Keybind::Y),
+			'z' => Some(Keybind::Z),
+			'\'' => Some(Keybind::Apostrophe),
+			'\\' => Some(Keybind::Backslash),
+			',' => Some(Keybind::Comma),
+			'=' => Some(Keybind::Equal),
+			'`' => Some(Keybind::GraveAccent),
+			'[' => Some(Keybind::LeftBracket),
+			']' => Some(Keybind::RightBracket),
+			'-' => Some(Keybind::Minus),
+			'.' => Some(Keybind::Period),
+			';' => Some(Keybind::Semicolon),
+			'/' => Some(Keybind::Slash),
+			'!' => Some(Keybind::Num1),
+			'@' => Some(Keybind::Num2),
+			'#' => Some(Keybind::Num3),
+			'$' => Some(Keybind::Num4),
+			'%' => Some(Keybind::Num5),
+			'^' => Some(Keybind::Num6),
+			'&' => Some(Keybind::Num7),
+			'*' => Some(Keybind::Num8),
+			'(' => Some(Keybind::Num9),
+			')' => Some(Keybind::Num0),
+			'"' => Some(Keybind::Apostrophe),
+			'|' => Some(Keybind::Backslash),
+			'+' => Some(Keybind::Equal),
+			'~' => Some(Keybind::GraveAccent),
+			'{' => Some(Keybind::LeftBracket),
+			'}' => Some(Keybind::RightBracket),
+			'_' => Some(Keybind::Minus),
+			'<' => Some(Keybind::Comma),
+			'>' => Some(Keybind::Period),
+			':' => Some(Keybind::Semicolon),
+			'?' => Some(Keybind::Slash),
+			' ' => Some(Keybind::Space),
+			_ => None,
+		},
+		KeyCode::F(1) => Some(Keybind::F1),
+		KeyCode::F(2) => Some(Keybind::F2),
+		KeyCode::F(3) => Some(Keybind::F3),
+		KeyCode::F(4) => Some(Keybind::F4),
+		KeyCode::F(5) => Some(Keybind::F5),
+		KeyCode::F(6) => Some(Keybind::F6),
+		KeyCode::F(7) => Some(Keybind::F7),
+		KeyCode::F(8) => Some(Keybind::F8),
+		KeyCode::F(9) => Some(Keybind::F9),
+		KeyCode::F(10) => Some(Keybind::F10),
+		KeyCode::F(11) => Some(Keybind::F11),
+		KeyCode::F(12) => Some(Keybind::F12),
+		KeyCode::F(13) => Some(Keybind::F13),
+		KeyCode::F(14) => Some(Keybind::F14),
+		KeyCode::F(15) => Some(Keybind::F15),
+		KeyCode::F(16) => Some(Keybind::F16),
+		KeyCode::F(17) => Some(Keybind::F17),
+		KeyCode::F(18) => Some(Keybind::F18),
+		KeyCode::F(19) => Some(Keybind::F19),
+		KeyCode::F(20) => Some(Keybind::F20),
+		KeyCode::F(21) => Some(Keybind::F21),
+		KeyCode::F(22) => Some(Keybind::F22),
+		KeyCode::F(23) => Some(Keybind::F23),
+		KeyCode::F(24) => Some(Keybind::F24),
+		KeyCode::F(25) => Some(Keybind::F25),
+		KeyCode::Down => Some(Keybind::Down),
+		KeyCode::Left => Some(Keybind::Left),
+		KeyCode::Right => Some(Keybind::Right),
+		KeyCode::Up => Some(Keybind::Up),
+		KeyCode::Tab | KeyCode::BackTab => Some(Keybind::Tab),
+		KeyCode::Enter => Some(Keybind::Enter),
+		KeyCode::Backspace => Some(Keybind::Backspace),
+		KeyCode::Delete => Some(Keybind::Delete),
+		KeyCode::Home => Some(Keybind::Home),
+		KeyCode::End => Some(Keybind::End),
+		KeyCode::Insert => Some(Keybind::Insert),
+		KeyCode::PageDown => Some(Keybind::PageDown),
+		KeyCode::PageUp => Some(Keybind::PageUp),
+		KeyCode::CapsLock => Some(Keybind::CapsLock),
+		KeyCode::Pause => Some(Keybind::Pause),
+		KeyCode::ScrollLock => Some(Keybind::ScrollLock),
+		KeyCode::NumLock => Some(Keybind::NumLock),
+		KeyCode::Menu => Some(Keybind::Menu),
+		KeyCode::PrintScreen => Some(Keybind::PrintScreen),
+		_ => None,
 	}
 }
 
@@ -473,9 +631,6 @@ fn editor_text(schema: &ControlSchema, value: &Value) -> String {
 			serde_json::to_string_pretty(if value.is_null() { &empty } else { value })
 				.unwrap_or_else(|_| value.to_string())
 		}
-		ControlSchema::Keybind => {
-			serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
-		}
 		_ => String::new(),
 	}
 }
@@ -522,7 +677,7 @@ fn parse_editor_value(control: &Control, text: &str) -> Result<Value, String> {
 				.map(|line| Value::String(line.to_owned()))
 				.collect(),
 		)),
-		ControlSchema::Json | ControlSchema::Keybind => {
+		ControlSchema::Json => {
 			serde_json::from_str(text).map_err(|error| format!("Invalid JSON: {error}"))
 		}
 		ControlSchema::List { is_map, .. } => {
@@ -575,5 +730,41 @@ mod tests {
 			.unwrap();
 
 		assert_eq!(state.offset(), 1);
+	}
+
+	#[test]
+	fn keybind_editor_captures_a_key_and_saves_on_ctrl_enter() {
+		let control = Control {
+			id: "keybind".to_string(),
+			name: "Keybind".to_string(),
+			schema: ControlSchema::Keybind,
+			..Control::default()
+		};
+		let mut editor = ControlEditor::new(control, Some(Value::String("a".to_string()))).unwrap();
+
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+			ControlEditorEvent::Pending
+		);
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL)),
+			ControlEditorEvent::Save(Value::String("q".to_string()))
+		);
+	}
+
+	#[test]
+	fn keybind_editor_cancels_on_escape() {
+		let control = Control {
+			id: "keybind".to_string(),
+			name: "Keybind".to_string(),
+			schema: ControlSchema::Keybind,
+			..Control::default()
+		};
+		let mut editor = ControlEditor::new(control, Some(Value::String("a".to_string()))).unwrap();
+
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+			ControlEditorEvent::Cancel
+		);
 	}
 }

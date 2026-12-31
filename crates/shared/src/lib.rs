@@ -12,6 +12,8 @@ pub mod control;
 pub mod io;
 /// Operating Java memory arguments
 pub mod java_args;
+/// Keybind definitions and conversions
+pub mod keybinds;
 /// Tools for languages and language detection
 pub mod lang;
 /// Enums for modifications to the game

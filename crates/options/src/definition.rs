@@ -6,13 +6,12 @@ use nitro_shared::{
 		Control,
 		ControlSchema::{self},
 	},
+	keybinds::Keybind,
 	util::to_string_json,
 	versions::{VersionInfo, VersionPattern},
 };
 use serde::Deserialize;
 use serde_json::{Number, Value};
-
-use crate::client::keybinds::Keybind;
 
 static CLIENT_DEFINITIONS_JSON: &str = include_str!("client.json");
 /// Definitions of all options for the client
