@@ -410,14 +410,15 @@ impl ControlEditor {
 					KeyCode::Down | KeyCode::Char('j') if variant_count > 0 => {
 						*selected = (*selected + 1).min(variant_count - 1);
 					}
-					KeyCode::Char(' ') if *multiple && variant_count > 0 => {
-						checked[*selected] = !checked[*selected];
-					}
-					KeyCode::Enter => {
-						if !*multiple && variant_count > 0 {
+					KeyCode::Char(' ') if variant_count > 0 => {
+						if *multiple {
+							checked[*selected] = !checked[*selected];
+						} else {
 							checked.fill(false);
 							checked[*selected] = true;
 						}
+					}
+					KeyCode::Enter => {
 						return ControlEditorEvent::Save(choice_value(&self.control, checked));
 					}
 					_ => {}
@@ -500,9 +501,15 @@ impl ControlEditor {
 		match self.error.as_deref() {
 			Some(error) => Span::styled(error.to_string(), Style::default().fg(Red)),
 			None => match self.state {
-				EditorState::Boolean | EditorState::Choice { .. } => {
+				EditorState::Boolean => {
 					Span::from("space to toggle; enter to apply; esc to cancel")
 				}
+				EditorState::Choice { multiple: true, .. } => {
+					Span::from("up/down to move; space to toggle; enter to apply; esc to cancel")
+				}
+				EditorState::Choice {
+					multiple: false, ..
+				} => Span::from("up/down to choose; space to select; enter to apply; esc to cancel"),
 				EditorState::Text(_) => Span::from("ctrl+enter to apply; esc to cancel"),
 				EditorState::Keybind(_) => {
 					Span::from("press a key to bind; ctrl+enter to apply; esc to cancel")
