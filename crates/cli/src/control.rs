@@ -178,6 +178,12 @@ enum EditorState {
 		checked: Vec<bool>,
 		multiple: bool,
 	},
+	Slider {
+		value: f64,
+		min: f64,
+		max: f64,
+		step: f64,
+	},
 }
 
 impl ControlEditor {
@@ -210,6 +216,30 @@ impl ControlEditor {
 					selected,
 					checked,
 					multiple: *multiple,
+				}
+			}
+			ControlSchema::Number {
+				min: Some(min),
+				max: Some(max),
+				step,
+				slider: true,
+			} => {
+				if min > max || *step <= 0.0 {
+					anyhow::bail!(
+						"Number slider for '{}' requires min <= max and a positive step",
+						control.name
+					);
+				}
+				let min = *min as f64;
+				let max = *max as f64;
+				let step = *step as f64;
+				let value = value.as_f64().unwrap_or(min).clamp(min, max);
+				let value = slider_step_value(value, min, max, step);
+				EditorState::Slider {
+					value,
+					min,
+					max,
+					step,
 				}
 			}
 			ControlSchema::String { .. }
@@ -285,6 +315,29 @@ impl ControlEditor {
 					frame.render_stateful_widget(list, editor_area, &mut list_state);
 				}
 			}
+			EditorState::Slider {
+				value,
+				min,
+				max,
+				step,
+			} => {
+				let track = slider_track(editor_area.width, *value, *min, *max);
+				let lines = vec![
+					Line::from(format!(
+						"Value: {}",
+						format_slider_number(*value, *min, *max, *step)
+					))
+					.centered(),
+					Line::from(track).centered(),
+					Line::from(format!(
+						"{} .. {}",
+						format_slider_number(*min, *min, *max, *step),
+						format_slider_number(*max, *min, *max, *step)
+					))
+					.centered(),
+				];
+				frame.render_widget(Paragraph::new(lines).centered(), editor_area);
+			}
 		}
 
 		let hint = match self.error.as_deref() {
@@ -297,6 +350,9 @@ impl ControlEditor {
 				EditorState::Keybind(_) => {
 					Span::from("press a key to bind; ctrl+enter to apply; esc to cancel")
 				}
+				EditorState::Slider { .. } => Span::from(
+					"left/right to adjust; home/end to min/max; enter to apply; esc to cancel",
+				),
 			},
 		};
 		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);
@@ -382,13 +438,44 @@ impl ControlEditor {
 				}
 				ControlEditorEvent::Pending
 			}
+			EditorState::Slider {
+				value,
+				min,
+				max,
+				step,
+			} => match input.code {
+				KeyCode::Left | KeyCode::Char('h') => {
+					*value = round_slider_value((*value - *step).max(*min), *min, *max, *step);
+					ControlEditorEvent::Pending
+				}
+				KeyCode::Right | KeyCode::Char('l') => {
+					*value = round_slider_value((*value + *step).min(*max), *min, *max, *step);
+					ControlEditorEvent::Pending
+				}
+				KeyCode::Home => {
+					*value = round_slider_value(*min, *min, *max, *step);
+					ControlEditorEvent::Pending
+				}
+				KeyCode::End => {
+					*value = round_slider_value(*max, *min, *max, *step);
+					ControlEditorEvent::Pending
+				}
+				KeyCode::Enter => match slider_number_value(*value, *step) {
+					Ok(value) => ControlEditorEvent::Save(value),
+					Err(error) => {
+						self.error = Some(error);
+						ControlEditorEvent::Pending
+					}
+				},
+				_ => ControlEditorEvent::Pending,
+			},
 		}
 	}
 
 	fn popup_area(&self, area: Rect) -> Rect {
 		let name_width = self.control.name.chars().count().saturating_add(4);
 		let (content_width, height) = match &self.state {
-			EditorState::Boolean | EditorState::Keybind(_) => (40, 7),
+			EditorState::Boolean | EditorState::Keybind(_) | EditorState::Slider { .. } => (40, 7),
 			EditorState::Text(_) => (58, 9),
 			EditorState::Choice { .. } => {
 				let (variant_width, variant_count) = match &self.control.schema {
@@ -420,6 +507,82 @@ impl ControlEditor {
 			height,
 		)
 	}
+}
+
+fn slider_step_value(value: f64, min: f64, max: f64, step: f64) -> f64 {
+	if value >= max {
+		return round_slider_value(max, min, max, step);
+	}
+	let steps = ((value - min) / step).round();
+	round_slider_value((min + steps * step).clamp(min, max), min, max, step)
+}
+
+fn round_slider_value(value: f64, min: f64, max: f64, step: f64) -> f64 {
+	let precision = decimal_places(min as f32)
+		.max(decimal_places(max as f32))
+		.max(decimal_places(step as f32))
+		.min(45) as i32;
+	let factor = 10_f64.powi(precision);
+	(value * factor).round() / factor
+}
+
+fn format_slider_number(value: f64, min: f64, max: f64, step: f64) -> String {
+	let precision = decimal_places(min as f32)
+		.max(decimal_places(max as f32))
+		.max(decimal_places(step as f32))
+		.min(45);
+	let value = format!("{value:.precision$}");
+	if precision == 0 {
+		value
+	} else {
+		value
+			.trim_end_matches('0')
+			.trim_end_matches('.')
+			.to_string()
+	}
+}
+
+fn slider_number_value(value: f64, step: f64) -> Result<Value, String> {
+	if step == 1.0 {
+		value
+			.to_string()
+			.parse::<i64>()
+			.map(|value| Value::Number(value.into()))
+			.map_err(|_| "Enter a whole number".to_string())
+	} else {
+		serde_json::Number::from_f64(value)
+			.map(Value::Number)
+			.ok_or_else(|| "Enter a finite number".to_string())
+	}
+}
+
+fn decimal_places(value: f32) -> usize {
+	value
+		.to_string()
+		.split_once('.')
+		.map_or(0, |(_, decimal)| decimal.len())
+}
+
+fn slider_track(width: u16, value: f64, min: f64, max: f64) -> String {
+	let track_width = (width as usize).saturating_sub(2).clamp(1, 60);
+	let position = if max > min {
+		(((value - min) / (max - min)).clamp(0.0, 1.0) * (track_width - 1) as f64).round() as usize
+	} else {
+		0
+	};
+	let mut track = String::with_capacity(track_width + 2);
+	track.push('[');
+	for index in 0..track_width {
+		track.push(if index == position {
+			'O'
+		} else if index < position {
+			'='
+		} else {
+			'-'
+		});
+	}
+	track.push(']');
+	track
 }
 
 fn keybind_from_key(code: KeyCode) -> Option<Keybind> {
@@ -765,6 +928,81 @@ mod tests {
 		assert_eq!(
 			editor.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
 			ControlEditorEvent::Cancel
+		);
+	}
+
+	#[test]
+	fn number_slider_can_reach_a_bound_between_steps() {
+		let control = Control {
+			id: "number".to_string(),
+			name: "Number".to_string(),
+			schema: ControlSchema::Number {
+				min: Some(0.0),
+				max: Some(10.0),
+				step: 3.0,
+				slider: true,
+			},
+			..Control::default()
+		};
+		let mut editor = ControlEditor::new(control, Some(Value::from(9))).unwrap();
+
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
+			ControlEditorEvent::Pending
+		);
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+			ControlEditorEvent::Save(Value::from(10.0))
+		);
+	}
+
+	#[test]
+	fn number_slider_rounds_fractional_steps_before_saving() {
+		let control = Control {
+			id: "number".to_string(),
+			name: "Number".to_string(),
+			schema: ControlSchema::Number {
+				min: Some(0.0),
+				max: Some(1.0),
+				step: 0.1,
+				slider: true,
+			},
+			..Control::default()
+		};
+		let mut editor = ControlEditor::new(control, Some(Value::from(0.2))).unwrap();
+
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
+			ControlEditorEvent::Pending
+		);
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+			ControlEditorEvent::Save(Value::from(0.3))
+		);
+	}
+
+	#[test]
+	fn number_slider_can_save_a_decimal_minimum() {
+		let control = Control {
+			id: "number".to_string(),
+			name: "Number".to_string(),
+			schema: ControlSchema::Number {
+				min: Some(0.3),
+				max: Some(0.5),
+				step: 0.1,
+				slider: true,
+			},
+			..Control::default()
+		};
+		let mut editor = ControlEditor::new(control, Some(Value::from(0.4))).unwrap();
+
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
+			ControlEditorEvent::Pending
+		);
+		assert_eq!(
+			editor.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+			ControlEditorEvent::Save(Value::from(0.3))
 		);
 	}
 }
