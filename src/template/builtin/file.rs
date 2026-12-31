@@ -1,8 +1,8 @@
 use std::{
 	borrow::Cow,
-	collections::{BTreeSet, HashMap, HashSet},
+	collections::{BTreeMap, BTreeSet},
 	fs::File,
-	io::{BufReader, Read},
+	io::{BufRead, BufReader, BufWriter, Write},
 	path::{Path, PathBuf},
 };
 
@@ -16,10 +16,9 @@ use nitro_instance::template::{
 };
 use nitro_shared::{
 	NitroIcon,
-	io::{check_path as is_path_invalid, create_leading_dirs},
+	io::{check_path, create_leading_dirs},
 	java_args::MemoryNum,
 };
-use tar::{Archive, Builder};
 
 static FILE_ICON_ASSOCIATIONS: &[(&str, NitroIcon)] = &[
 	("txt", NitroIcon::File),
@@ -66,37 +65,22 @@ pub enum FileComponentData {
 #[derive(Clone)]
 pub struct DirectoryData {
 	source: DirectorySource,
-	index: Option<DirectoryArchiveIndex>,
+	index: DirectoryIndex,
+	pending_files: BTreeMap<PathBuf, Vec<u8>>,
 	hash: String,
-	component_path: String,
 }
 
 #[derive(Clone)]
 pub enum DirectorySource {
 	Path(PathBuf),
-	Archive { path: PathBuf, prefix: PathBuf },
-	Index,
+	Storage(PathBuf),
 }
 
 #[derive(Clone)]
 pub struct FileData {
-	source: FileSource,
+	source: PathBuf,
 	contents: Option<Vec<u8>>,
 	hash: String,
-}
-
-#[derive(Clone)]
-pub enum FileSource {
-	Path(PathBuf),
-	ArchiveEntry { archive: PathBuf, entry: PathBuf },
-	Inline,
-}
-
-#[derive(Default, Clone)]
-pub struct DirectoryArchiveIndex {
-	files: HashMap<PathBuf, Vec<u8>>,
-	file_hashes: HashMap<PathBuf, [u8; 32]>,
-	directories: HashSet<PathBuf>,
 }
 
 pub struct FileFormat;
@@ -109,7 +93,7 @@ impl ComponentFormatImpl for FileFormat {
 
 	fn check_path(&self, path: &str) -> anyhow::Result<()> {
 		let path = Path::new(path);
-		if path.is_absolute() || is_path_invalid(path) {
+		if path.is_absolute() || check_path(path) {
 			bail!("Invalid file component path");
 		}
 		Ok(())
@@ -128,30 +112,31 @@ impl ComponentFormatImpl for FileFormat {
 		instance_dir: &Path,
 	) -> anyhow::Result<Option<Self::Data>> {
 		self.check_path(path)?;
-		let component_path = path.to_owned();
 		let path = instance_dir.join(path);
 		if !tokio::fs::try_exists(&path).await? {
 			return Ok(None);
 		}
 
 		let metadata = tokio::fs::metadata(&path).await?;
-		let (is_directory, hash_path) = (metadata.is_dir(), path.clone());
-		let hash =
-			tokio::task::spawn_blocking(move || hash_file(&hash_path, is_directory)).await??;
-		let hash = hex::encode(hash);
-
 		if metadata.is_dir() {
+			let index_path = path.clone();
+			let index =
+				tokio::task::spawn_blocking(move || DirectoryIndex::from_directory(&index_path))
+					.await??;
+			let hash = hex::encode(index.hash());
 			Ok(Some(FileComponentData::Directory(DirectoryData {
-				source: DirectorySource::Path(path.clone()),
-				index: None,
+				source: DirectorySource::Path(path),
+				index,
+				pending_files: BTreeMap::new(),
 				hash,
-				component_path,
 			})))
 		} else if metadata.is_file() {
+			let hash_path = path.clone();
+			let hash = tokio::task::spawn_blocking(move || hash_file(&hash_path)).await??;
 			Ok(Some(FileComponentData::File(FileData {
-				source: FileSource::Path(path),
+				source: path,
 				contents: None,
-				hash,
+				hash: hex::encode(hash),
 			})))
 		} else {
 			Ok(None)
@@ -172,29 +157,11 @@ impl ComponentFormatImpl for FileFormat {
 				if let Some(contents) = &data.contents {
 					tokio::fs::write(destination, contents).await?;
 				} else {
-					match &data.source {
-						FileSource::Path(source) => {
-							tokio::fs::copy(source, destination).await?;
-						}
-						FileSource::ArchiveEntry { archive, entry } => {
-							let archive = archive.clone();
-							let entry = entry.clone();
-							tokio::task::spawn_blocking(move || {
-								copy_archive_entry(&archive, &entry, &destination)
-							})
-							.await??;
-						}
-						FileSource::Inline => bail!("Inline file data has no contents"),
-					}
+					tokio::fs::copy(&data.source, destination).await?;
 				}
 			}
 			FileComponentData::Directory(data) => {
-				let index = self.load_directory_index(data)?;
-				let destination_clone = destination.clone();
-				tokio::task::spawn_blocking(move || {
-					write_directory_index(&destination_clone, &index)
-				})
-				.await??;
+				write_directory_instance(data, &destination).await?;
 			}
 		}
 		Ok(())
@@ -208,7 +175,7 @@ impl ComponentFormatImpl for FileFormat {
 		let file_path = storage_path(hash, storage_dir, false)?;
 		if tokio::fs::try_exists(&file_path).await? {
 			return Ok(Some(FileComponentData::File(FileData {
-				source: FileSource::Path(file_path),
+				source: file_path,
 				contents: None,
 				hash: hash.to_owned(),
 			})));
@@ -216,14 +183,16 @@ impl ComponentFormatImpl for FileFormat {
 
 		let directory_path = storage_path(hash, storage_dir, true)?;
 		if tokio::fs::try_exists(&directory_path).await? {
+			let index = tokio::task::spawn_blocking({
+				let directory_path = directory_path.clone();
+				move || DirectoryIndex::read(&directory_path)
+			})
+			.await??;
 			return Ok(Some(FileComponentData::Directory(DirectoryData {
-				source: DirectorySource::Archive {
-					path: directory_path,
-					prefix: PathBuf::new(),
-				},
-				index: None,
+				source: DirectorySource::Storage(storage_dir.to_path_buf()),
+				index,
+				pending_files: BTreeMap::new(),
 				hash: hash.to_owned(),
-				component_path: String::new(),
 			})));
 		}
 		Ok(None)
@@ -235,66 +204,21 @@ impl ComponentFormatImpl for FileFormat {
 		data: &Self::Data,
 		storage_dir: &Path,
 	) -> anyhow::Result<()> {
-		let is_directory = matches!(data, FileComponentData::Directory(_));
-		let destination = storage_path(hash, storage_dir, is_directory)?;
-		if tokio::fs::try_exists(&destination).await? {
-			return Ok(());
-		}
-		create_leading_dirs_async(&destination).await?;
-
 		match data {
 			FileComponentData::File(data) => {
+				let destination = storage_path(hash, storage_dir, false)?;
+				if tokio::fs::try_exists(&destination).await? {
+					return Ok(());
+				}
+				create_leading_dirs_async(&destination).await?;
 				if let Some(contents) = &data.contents {
 					tokio::fs::write(destination, contents).await?;
 				} else {
-					match &data.source {
-						FileSource::Path(source) => {
-							tokio::fs::copy(source, destination).await?;
-						}
-						FileSource::ArchiveEntry { archive, entry } => {
-							let archive = archive.clone();
-							let entry = entry.clone();
-							tokio::task::spawn_blocking(move || {
-								copy_archive_entry(&archive, &entry, &destination)
-							})
-							.await??;
-						}
-						FileSource::Inline => bail!("Inline file data has no contents"),
-					}
+					tokio::fs::copy(&data.source, destination).await?;
 				}
 			}
 			FileComponentData::Directory(data) => {
-				if let Some(index) = &data.index {
-					let index = index.clone();
-					tokio::task::spawn_blocking(move || store_directory(&index, &destination))
-						.await??;
-				} else {
-					match &data.source {
-						DirectorySource::Path(source) => {
-							let source = source.clone();
-							tokio::task::spawn_blocking(move || {
-								let file = File::create(&destination)?;
-								let mut archive = Builder::new(file);
-								archive.append_dir_all(".", source)?;
-								archive.finish()?;
-								Ok::<_, anyhow::Error>(())
-							})
-							.await??;
-						}
-						DirectorySource::Archive { path, prefix }
-							if prefix.as_os_str().is_empty() =>
-						{
-							tokio::fs::copy(path, destination).await?;
-						}
-						DirectorySource::Archive { .. } | DirectorySource::Index => {
-							let index = self.load_directory_index(data)?;
-							tokio::task::spawn_blocking(move || {
-								store_directory(&index, &destination)
-							})
-							.await??;
-						}
-					}
-				}
+				write_directory_storage(data, hash, storage_dir).await?;
 			}
 		}
 		Ok(())
@@ -315,10 +239,21 @@ impl ComponentFormatImpl for FileFormat {
 	}
 
 	async fn remove_storage(&mut self, hash: &str, storage_dir: &Path) -> anyhow::Result<()> {
-		for is_directory in [false, true] {
-			let path = storage_path(hash, storage_dir, is_directory)?;
-			if tokio::fs::try_exists(&path).await? {
-				tokio::fs::remove_file(path).await?;
+		let directory_path = storage_path(hash, storage_dir, true)?;
+		if tokio::fs::try_exists(&directory_path).await? {
+			tokio::fs::remove_file(directory_path).await?;
+			return Ok(());
+		}
+
+		let file_path = storage_path(hash, storage_dir, false)?;
+		if tokio::fs::try_exists(&file_path).await? {
+			let hash = hash.to_owned();
+			let storage_dir = storage_dir.to_path_buf();
+			let is_referenced =
+				tokio::task::spawn_blocking(move || is_file_referenced(&hash, &storage_dir))
+					.await??;
+			if !is_referenced {
+				tokio::fs::remove_file(file_path).await?;
 			}
 		}
 		Ok(())
@@ -328,7 +263,7 @@ impl ComponentFormatImpl for FileFormat {
 		let FileComponentData::Directory(data) = data else {
 			bail!("Cannot remove a subpath from a file component");
 		};
-		if matches!(data.source, DirectorySource::Path(_)) {
+		if matches!(&data.source, DirectorySource::Path(_)) {
 			bail!("Cannot remove a subpath from an instance directory");
 		}
 
@@ -336,24 +271,15 @@ impl ComponentFormatImpl for FileFormat {
 		if subpath.as_os_str().is_empty() {
 			bail!("A directory component cannot be removed as a subpath");
 		}
-		let mut index = self.load_directory_index(data)?;
-		let exists = index.files.contains_key(&subpath)
-			|| index
-				.directories
-				.iter()
-				.any(|path| path.starts_with(&subpath));
-		if !exists {
+		let mut index = data.index.clone();
+		if !index.remove_subtree(&subpath) {
 			bail!("Component subpath does not exist");
 		}
 
-		index.files.retain(|path, _| !path.starts_with(&subpath));
-		index
-			.file_hashes
+		data.pending_files
 			.retain(|path, _| !path.starts_with(&subpath));
-		index.directories.retain(|path| !path.starts_with(&subpath));
-		data.hash = hex::encode(hash_directory_index(&index)?);
-		data.index = Some(index);
-		data.source = DirectorySource::Index;
+		data.hash = hex::encode(index.hash());
+		data.index = index;
 		Ok(())
 	}
 
@@ -373,28 +299,18 @@ impl ComponentFormatImpl for FileFormat {
 			}
 			FileComponentData::Directory(data) => {
 				let subpath = relative_subpath(Some(subpath))?;
-				if matches!(data.source, DirectorySource::Path(_)) && data.index.is_none() {
-					if !subpath.as_os_str().is_empty() {
-						bail!("Instance directory subpaths are not supported");
-					}
-					let children = self.directory_children(data, &data.component_path, false)?;
-					return Ok(ComponentContents::Explore(
-						children
-							.into_iter()
-							.map(|child| child.component.info)
-							.collect(),
-					));
-				}
-
-				let index = self.load_directory_index(data)?;
+				let index = &data.index;
 				if subpath.as_os_str().is_empty() || index.directories.contains(&subpath) {
-					Ok(ComponentContents::Explore(archive_children(
-						&index, &subpath,
-					)))
-				} else if let Some(contents) = index.files.get(&subpath) {
+					Ok(ComponentContents::Explore(index.children_info(&subpath)))
+				} else if let Some(contents) = data.pending_files.get(&subpath) {
 					Ok(ComponentContents::Text(String::from_utf8(
 						contents.clone(),
 					)?))
+				} else if let Some(hash) = index.files.get(&subpath) {
+					let file_path = directory_file_path(data, &subpath, hash)?;
+					Ok(ComponentContents::Text(String::from_utf8(std::fs::read(
+						file_path,
+					)?)?))
 				} else {
 					bail!("Component subpath does not exist")
 				}
@@ -418,26 +334,22 @@ impl ComponentFormatImpl for FileFormat {
 				data.contents = Some(contents);
 			}
 			FileComponentData::Directory(data) => {
-				if matches!(data.source, DirectorySource::Path(_)) {
+				if matches!(&data.source, DirectorySource::Path(_)) {
 					bail!("Instance directories cannot be edited as text");
 				}
 				let subpath = relative_subpath(Some(subpath))?;
 				if subpath.as_os_str().is_empty() {
 					bail!("A directory component cannot be edited as text");
 				}
-				let mut index = self.load_directory_index(data)?;
+				let mut index = data.index.clone();
 				let contents = contents.into_bytes();
-				let file = index
-					.files
-					.get_mut(&subpath)
-					.context("Component subpath is not a file")?;
-				*file = contents.clone();
-				index
-					.file_hashes
-					.insert(subpath, *blake3::hash(&contents).as_bytes());
-				data.hash = hex::encode(hash_directory_index(&index)?);
-				data.index = Some(index);
-				data.source = DirectorySource::Index;
+				index.set_file_hash(
+					subpath.clone(),
+					hex::encode(blake3::hash(&contents).as_bytes()),
+				)?;
+				data.pending_files.insert(subpath, contents);
+				data.hash = hex::encode(index.hash());
+				data.index = index;
 			}
 		}
 		Ok(())
@@ -475,212 +387,60 @@ impl ComponentFormatImpl for FileFormat {
 }
 
 impl FileFormat {
-	fn load_directory_index(&self, data: &DirectoryData) -> anyhow::Result<DirectoryArchiveIndex> {
-		if let Some(index) = &data.index {
-			return Ok(index.clone());
-		}
-		match &data.source {
-			DirectorySource::Path(path) => index_directory_path(path),
-			DirectorySource::Archive { path, prefix } => {
-				let index = index_directory_archive(path, true)?;
-				Ok(directory_index_subtree(&index, prefix))
-			}
-			DirectorySource::Index => bail!("Directory index is missing"),
-		}
-	}
-
 	fn directory_children<'c>(
 		&self,
 		data: &DirectoryData,
 		parent_path: &str,
 		populate_contents: bool,
 	) -> anyhow::Result<Vec<Subcomponent<'c, FileComponentData>>> {
-		if let Some(index) = &data.index {
-			return self.directory_index_children(
-				index,
-				Path::new(""),
-				None,
-				Some(index),
-				parent_path,
-				populate_contents,
-			);
-		}
-
-		match &data.source {
-			DirectorySource::Path(path) => {
-				let mut entries = std::fs::read_dir(path)?
-					.map(|entry| entry.map_err(anyhow::Error::from))
-					.collect::<anyhow::Result<Vec<_>>>()?;
-				entries.sort_by_key(|entry| entry.file_name());
-
-				let mut children = Vec::with_capacity(entries.len());
-				for entry in entries {
-					let file_type = entry.file_type()?;
-					if file_type.is_symlink() {
-						continue;
-					}
-					let path = entry.path();
-					let is_directory = file_type.is_dir();
-					let name = entry.file_name().to_string_lossy().into_owned();
-					let child_path = Path::new(parent_path).join(&name);
-					let child_path_string = child_path.to_string_lossy().into_owned();
-					let preview = if is_directory {
-						None
-					} else {
-						Some(entry.metadata()?.len() as usize)
-					};
-					let has_children = if is_directory {
-						std::fs::read_dir(&path)?.next().transpose()?.is_some()
-					} else {
-						false
-					};
-					let hash = hex::encode(hash_file(&path, is_directory)?);
-					let child_data = if is_directory {
-						FileComponentData::Directory(DirectoryData {
-							source: DirectorySource::Path(path),
-							index: None,
-							hash,
-							component_path: child_path_string.clone(),
-						})
-					} else {
-						FileComponentData::File(FileData {
-							source: FileSource::Path(path),
-							contents: None,
-							hash,
-						})
-					};
-					children.push(Subcomponent {
-						component: DiscoveredComponent {
-							info: component_info(
-								&child_path_string,
-								Some(&name),
-								is_directory,
-								preview,
-							),
-							has_children,
-							is_usable: !is_directory,
-						},
-						data: populate_contents.then_some(Cow::Owned(child_data)),
-					});
-				}
-				children.sort_by_key(|child| {
-					(
-						!child.component.has_children,
-						child.component.info.name.clone(),
-					)
-				});
-				Ok(children)
-			}
-			DirectorySource::Archive { path, prefix } => {
-				let index = index_directory_archive(path, false)?;
-				self.directory_index_children(
-					&index,
-					prefix,
-					Some(path),
-					Some(&index),
-					parent_path,
-					populate_contents,
-				)
-			}
-			DirectorySource::Index => bail!("Directory index is missing"),
-		}
+		self.directory_index_children(&data.index, &data.source, parent_path, populate_contents)
 	}
 
 	fn directory_index_children<'c>(
 		&self,
-		index: &DirectoryArchiveIndex,
-		prefix: &Path,
-		archive: Option<&Path>,
-		hash_index: Option<&DirectoryArchiveIndex>,
+		index: &DirectoryIndex,
+		source: &DirectorySource,
 		parent_path: &str,
 		populate_contents: bool,
 	) -> anyhow::Result<Vec<Subcomponent<'c, FileComponentData>>> {
-		let mut entries = BTreeSet::new();
-		entries.extend(
-			index
-				.directories
-				.iter()
-				.filter(|path| path.parent() == Some(prefix))
-				.cloned(),
-		);
-		entries.extend(
-			index
-				.files
-				.keys()
-				.filter(|path| path.parent() == Some(prefix))
-				.cloned(),
-		);
+		let entries = index.children(Path::new(""));
 
 		let mut children = Vec::with_capacity(entries.len());
 		for entry in entries {
-			let suffix = if prefix.as_os_str().is_empty() {
-				entry.as_path()
-			} else {
-				entry.strip_prefix(prefix)?
-			};
 			let name = entry
 				.file_name()
 				.context("Component entry has no name")?
 				.to_string_lossy()
 				.into_owned();
-			let child_path = Path::new(parent_path).join(suffix);
+			let child_path = Path::new(parent_path).join(&entry);
 			let child_path_string = child_path.to_string_lossy().into_owned();
 			let is_directory = index.directories.contains(&entry);
-			let has_children = is_directory
-				&& (index
-					.directories
-					.iter()
-					.any(|path| path.parent() == Some(entry.as_path()))
-					|| index
-						.files
-						.keys()
-						.any(|path| path.parent() == Some(entry.as_path())));
+			let has_children = is_directory && !index.children(&entry).is_empty();
 
 			let child_data = if is_directory {
-				let child_hash = hash_directory_index_at(
-					hash_index.context("Directory archive contents are unavailable")?,
-					&entry,
-				)?;
-				if archive.is_some() {
-					FileComponentData::Directory(DirectoryData {
-						source: DirectorySource::Archive {
-							path: archive.unwrap().to_path_buf(),
-							prefix: entry.clone(),
-						},
-						index: None,
-						hash: hex::encode(child_hash),
-						component_path: child_path_string.clone(),
-					})
-				} else {
-					FileComponentData::Directory(DirectoryData {
-						source: DirectorySource::Index,
-						index: Some(directory_index_subtree(index, &entry)),
-						hash: hex::encode(child_hash),
-						component_path: child_path_string.clone(),
-					})
-				}
+				let child_index = index.subtree(&entry);
+				let child_source = match source {
+					DirectorySource::Path(path) => DirectorySource::Path(path.join(&entry)),
+					DirectorySource::Storage(path) => DirectorySource::Storage(path.clone()),
+				};
+				FileComponentData::Directory(DirectoryData {
+					hash: hex::encode(child_index.hash()),
+					index: child_index,
+					pending_files: BTreeMap::new(),
+					source: child_source,
+				})
 			} else {
-				let contents = index.files.get(&entry).context("Indexed file is missing")?;
-				let hash = index
-					.file_hashes
-					.get(&entry)
-					.copied()
-					.unwrap_or_else(|| *blake3::hash(contents).as_bytes());
-				let (source, contents) = if let Some(archive) = archive {
-					(
-						FileSource::ArchiveEntry {
-							archive: archive.to_path_buf(),
-							entry: entry.clone(),
-						},
-						None,
-					)
-				} else {
-					(FileSource::Inline, Some(contents.clone()))
+				let hash = index.files.get(&entry).context("Indexed file is missing")?;
+				let file_path = match source {
+					DirectorySource::Path(path) => path.join(&entry),
+					DirectorySource::Storage(storage_dir) => {
+						storage_path(hash, storage_dir, false)?
+					}
 				};
 				FileComponentData::File(FileData {
-					source,
-					contents,
-					hash: hex::encode(hash),
+					source: file_path,
+					contents: None,
+					hash: hash.clone(),
 				})
 			};
 
@@ -756,7 +516,7 @@ fn storage_component_path(
 
 fn relative_subpath(subpath: Option<&str>) -> anyhow::Result<PathBuf> {
 	let path = Path::new(subpath.unwrap_or_default());
-	if path.is_absolute() || is_path_invalid(path) {
+	if path.is_absolute() || check_path(path) {
 		bail!("Invalid component subpath");
 	}
 	Ok(path.to_owned())
@@ -806,339 +566,320 @@ fn component_info(
 	}
 }
 
-fn archive_children(index: &DirectoryArchiveIndex, parent: &Path) -> Vec<ComponentInfo> {
-	let mut children = BTreeSet::new();
-	children.extend(
-		index
-			.directories
-			.iter()
-			.filter(|path| path.parent() == Some(parent))
-			.cloned(),
-	);
-	children.extend(
-		index
-			.files
-			.keys()
-			.filter(|path| path.parent() == Some(parent))
-			.cloned(),
-	);
-	let mut components = Vec::new();
-	for path in children {
-		let is_directory = index.directories.contains(&path);
-		let name = path
-			.file_name()
-			.unwrap_or_default()
-			.to_string_lossy()
-			.into_owned();
-		components.push(component_info(
-			&path.to_string_lossy(),
-			Some(&name),
-			is_directory,
-			None,
-		));
+fn load_file_contents(data: &FileData) -> anyhow::Result<Vec<u8>> {
+	if let Some(contents) = &data.contents {
+		Ok(contents.clone())
+	} else {
+		std::fs::read(&data.source).context("Failed to read file contents")
 	}
-	components
 }
 
-fn normalize_archive_path(path: &Path) -> anyhow::Result<PathBuf> {
-	let mut result = PathBuf::new();
-	for component in path.components() {
-		match component {
-			std::path::Component::Normal(part) => result.push(part),
-			std::path::Component::CurDir => {}
-			_ => bail!("Invalid path in component archive"),
-		}
-	}
-	Ok(result)
+fn hash_file(path: &Path) -> anyhow::Result<[u8; 32]> {
+	let mut hasher = blake3::Hasher::new();
+	let mut file = File::open(path)?;
+	std::io::copy(&mut file, &mut hasher)?;
+	Ok(*hasher.finalize().as_bytes())
 }
 
-fn index_directory_archive(
-	path: &Path,
-	store_file_contents: bool,
-) -> anyhow::Result<DirectoryArchiveIndex> {
-	let file = File::open(path)?;
-	let mut archive = Archive::new(BufReader::new(file));
-	let mut index = DirectoryArchiveIndex::default();
+fn validate_index_path(path: &Path) -> anyhow::Result<()> {
+	if check_path(path) {
+		bail!("Component paths in directory indexes cannot contain invalid characters");
+	}
+	let path = path
+		.to_str()
+		.context("Component paths in directory indexes must be valid UTF-8")?;
+	if path.contains([':', '\n', '\r']) {
+		bail!("Component paths in directory indexes cannot contain ':', '\\n', or '\\r'");
+	}
+	Ok(())
+}
 
-	for entry in archive.entries()? {
-		let mut entry = entry?;
-		let relative = normalize_archive_path(&entry.path()?)?;
-		if relative.as_os_str().is_empty() {
+fn directory_file_path(
+	data: &DirectoryData,
+	subpath: &Path,
+	hash: &str,
+) -> anyhow::Result<PathBuf> {
+	match &data.source {
+		DirectorySource::Path(path) => Ok(path.join(subpath)),
+		DirectorySource::Storage(storage_dir) => storage_path(hash, storage_dir, false),
+	}
+}
+
+async fn write_directory_instance(data: &DirectoryData, destination: &Path) -> anyhow::Result<()> {
+	data.index.validate()?;
+	tokio::fs::create_dir_all(destination).await?;
+	for directory in &data.index.directories {
+		tokio::fs::create_dir_all(destination.join(directory)).await?;
+	}
+	for (subpath, hash) in &data.index.files {
+		let target = destination.join(subpath);
+		create_leading_dirs_async(&target).await?;
+		if let Some(contents) = data.pending_files.get(subpath) {
+			tokio::fs::write(target, contents).await?;
 			continue;
 		}
-		let entry_type = entry.header().entry_type();
-		if entry_type.is_dir() {
-			index.directories.insert(relative.clone());
-		} else if entry_type.is_file() {
-			let file_hash = if store_file_contents {
-				let mut contents = Vec::new();
-				entry.read_to_end(&mut contents)?;
-				let hash = *blake3::hash(&contents).as_bytes();
-				index.files.insert(relative.clone(), contents);
-				hash
-			} else {
-				let mut hasher = blake3::Hasher::new();
-				std::io::copy(&mut entry, &mut hasher)?;
-				index.files.insert(relative.clone(), Vec::new());
-				*hasher.finalize().as_bytes()
-			};
-			index.file_hashes.insert(relative.clone(), file_hash);
-			let mut parent = relative.parent();
-			while let Some(path) = parent {
-				if path.as_os_str().is_empty() {
-					break;
-				}
-				index.directories.insert(path.to_owned());
-				parent = path.parent();
+		let source = directory_file_path(data, subpath, hash)?;
+		if source != target {
+			tokio::fs::copy(source, target).await?;
+		}
+	}
+	Ok(())
+}
+
+async fn write_directory_storage(
+	data: &DirectoryData,
+	hash: &str,
+	storage_dir: &Path,
+) -> anyhow::Result<()> {
+	data.index.validate()?;
+	for (subpath, file_hash) in &data.index.files {
+		let destination = storage_path(file_hash, storage_dir, false)?;
+		if tokio::fs::try_exists(&destination).await? {
+			continue;
+		}
+		create_leading_dirs_async(&destination).await?;
+		if let Some(contents) = data.pending_files.get(subpath) {
+			tokio::fs::write(destination, contents).await?;
+			continue;
+		}
+		let source = directory_file_path(data, subpath, file_hash)?;
+		if source != destination {
+			tokio::fs::copy(source, destination).await?;
+		}
+	}
+
+	let destination = storage_path(hash, storage_dir, true)?;
+	if !tokio::fs::try_exists(&destination).await? {
+		create_leading_dirs_async(&destination).await?;
+		let index = data.index.clone();
+		tokio::task::spawn_blocking(move || index.write(&destination)).await??;
+	}
+	Ok(())
+}
+
+fn is_file_referenced(hash: &str, storage_dir: &Path) -> anyhow::Result<bool> {
+	let directory = get_component_storage_path("file", None, storage_dir).join("dir");
+	if !directory.exists() {
+		return Ok(false);
+	}
+	for shard in std::fs::read_dir(directory)? {
+		let shard = shard?;
+		if !shard.file_type()?.is_dir() {
+			continue;
+		}
+		for manifest in std::fs::read_dir(shard.path())? {
+			let manifest = manifest?;
+			if !manifest.file_type()?.is_file() {
+				continue;
+			}
+			let index = DirectoryIndex::read(&manifest.path())?;
+			if index.files.values().any(|file_hash| file_hash == hash) {
+				return Ok(true);
 			}
 		}
 	}
-	Ok(index)
+	Ok(false)
 }
 
-fn index_directory_path(path: &Path) -> anyhow::Result<DirectoryArchiveIndex> {
-	fn add_entries(
-		directory: &Path,
-		relative: &Path,
-		index: &mut DirectoryArchiveIndex,
-	) -> anyhow::Result<()> {
-		let mut entries = std::fs::read_dir(directory)?
-			.map(|entry| entry.map_err(anyhow::Error::from))
-			.collect::<anyhow::Result<Vec<_>>>()?;
-		entries.sort_by_key(|entry| entry.file_name());
-		for entry in entries {
-			let file_type = entry.file_type()?;
-			if file_type.is_symlink() {
-				continue;
+#[derive(Clone, Default)]
+struct DirectoryIndex {
+	/// Map of directory subpaths to their corresponding hashes
+	files: BTreeMap<PathBuf, String>,
+	/// Extra empty directories to write
+	directories: BTreeSet<PathBuf>,
+}
+
+impl DirectoryIndex {
+	fn from_directory(path: &Path) -> anyhow::Result<Self> {
+		fn add_entries(
+			directory: &Path,
+			relative: &Path,
+			index: &mut DirectoryIndex,
+		) -> anyhow::Result<()> {
+			let mut entries = std::fs::read_dir(directory)?
+				.map(|entry| entry.map_err(anyhow::Error::from))
+				.collect::<anyhow::Result<Vec<_>>>()?;
+			entries.sort_by_key(|entry| entry.file_name());
+			for entry in entries {
+				let file_type = entry.file_type()?;
+				if file_type.is_symlink() {
+					continue;
+				}
+				let entry_path = entry.path();
+				let child = relative.join(entry.file_name());
+				if file_type.is_dir() {
+					index.directories.insert(child.clone());
+					add_entries(&entry_path, &child, index)?;
+				} else if file_type.is_file() {
+					let hash = hex::encode(hash_file(&entry_path)?);
+					index.files.insert(child, hash);
+				}
 			}
-			let entry_path = entry.path();
-			let child = relative.join(entry.file_name());
-			if file_type.is_dir() {
-				index.directories.insert(child.clone());
-				add_entries(&entry_path, &child, index)?;
+			Ok(())
+		}
+
+		let mut index = Self::default();
+		add_entries(path, Path::new(""), &mut index)?;
+		index.validate()?;
+		Ok(index)
+	}
+
+	fn read(path: &Path) -> anyhow::Result<Self> {
+		let file = File::open(path)?;
+		let reader = BufReader::new(file);
+		let mut files = BTreeMap::new();
+		let mut directories = BTreeSet::new();
+		for line in reader.lines() {
+			let line = line?;
+			if let Some((subpath, hash)) = line.split_once(':') {
+				let subpath = PathBuf::from(subpath);
+				if files.insert(subpath, hash.to_owned()).is_some() {
+					bail!("Duplicate file path in directory index");
+				}
 			} else {
-				let contents = std::fs::read(entry_path)?;
-				index
-					.file_hashes
-					.insert(child.clone(), *blake3::hash(&contents).as_bytes());
-				index.files.insert(child, contents);
+				let directory = PathBuf::from(line);
+				if !directories.insert(directory) {
+					bail!("Duplicate directory path in directory index");
+				}
+			}
+		}
+		let index = Self { files, directories };
+		index.validate()?;
+		Ok(index)
+	}
+
+	fn children(&self, parent: &Path) -> BTreeSet<PathBuf> {
+		self.directories
+			.iter()
+			.filter(|path| path.parent() == Some(parent))
+			.chain(
+				self.files
+					.keys()
+					.filter(|path| path.parent() == Some(parent)),
+			)
+			.cloned()
+			.collect()
+	}
+
+	fn children_info(&self, parent: &Path) -> Vec<ComponentInfo> {
+		self.children(parent)
+			.into_iter()
+			.map(|path| {
+				let is_directory = self.directories.contains(&path);
+				let name = path
+					.file_name()
+					.unwrap_or_default()
+					.to_string_lossy()
+					.into_owned();
+				component_info(&path.to_string_lossy(), Some(&name), is_directory, None)
+			})
+			.collect()
+	}
+
+	fn subtree(&self, prefix: &Path) -> Self {
+		let mut subtree = Self::default();
+		for directory in &self.directories {
+			if directory.starts_with(prefix) && directory != prefix {
+				if let Ok(relative) = directory.strip_prefix(prefix) {
+					subtree.directories.insert(relative.to_owned());
+				}
+			}
+		}
+		for (path, hash) in &self.files {
+			if path.starts_with(prefix) {
+				if let Ok(relative) = path.strip_prefix(prefix) {
+					subtree.files.insert(relative.to_owned(), hash.clone());
+				}
+			}
+		}
+		subtree
+	}
+
+	fn remove_subtree(&mut self, path: &Path) -> bool {
+		let exists = self.files.contains_key(path)
+			|| self
+				.directories
+				.iter()
+				.any(|directory| directory.starts_with(path));
+		if exists {
+			self.files.retain(|entry, _| !entry.starts_with(path));
+			self.directories
+				.retain(|directory| !directory.starts_with(path));
+		}
+		exists
+	}
+
+	fn set_file_hash(&mut self, path: PathBuf, hash: String) -> anyhow::Result<()> {
+		if !self.files.contains_key(&path) {
+			bail!("Component subpath is not a file");
+		}
+		self.files.insert(path, hash);
+		Ok(())
+	}
+
+	fn write(&self, path: &Path) -> anyhow::Result<()> {
+		create_leading_dirs(path)?;
+		let file = File::create(path)?;
+		let mut writer = BufWriter::new(file);
+		for directory in &self.directories {
+			writeln!(
+				writer,
+				"{}",
+				directory.to_str().context("Invalid directory path")?
+			)?;
+		}
+		for (subpath, hash) in &self.files {
+			writeln!(
+				writer,
+				"{}:{}",
+				subpath.to_str().context("Invalid file path")?,
+				hash
+			)?;
+		}
+		writer.flush()?;
+		Ok(())
+	}
+
+	fn validate(&self) -> anyhow::Result<()> {
+		for directory in &self.directories {
+			validate_index_path(directory)?;
+			if self.files.contains_key(directory) {
+				bail!("Directory path is also listed as a file");
+			}
+			if let Some(parent) = directory.parent()
+				&& !parent.as_os_str().is_empty()
+				&& !self.directories.contains(parent)
+			{
+				bail!("Directory index is missing a parent directory");
+			}
+		}
+		for (path, hash) in &self.files {
+			validate_index_path(path)?;
+			let decoded_hash = hex::decode(hash).context("Invalid file hash in directory index")?;
+			if decoded_hash.len() != 32 || hex::encode(decoded_hash) != *hash {
+				bail!("Invalid file hash in directory index");
+			}
+			if let Some(parent) = path.parent()
+				&& !parent.as_os_str().is_empty()
+				&& !self.directories.contains(parent)
+			{
+				bail!("Directory index is missing a parent directory");
 			}
 		}
 		Ok(())
 	}
 
-	let mut index = DirectoryArchiveIndex::default();
-	add_entries(path, Path::new(""), &mut index)?;
-	Ok(index)
-}
-
-fn directory_index_subtree(index: &DirectoryArchiveIndex, prefix: &Path) -> DirectoryArchiveIndex {
-	if prefix.as_os_str().is_empty() {
-		return index.clone();
-	}
-	let mut result = DirectoryArchiveIndex::default();
-	for directory in &index.directories {
-		if directory.starts_with(prefix) && directory != prefix {
-			if let Ok(relative) = directory.strip_prefix(prefix) {
-				result.directories.insert(relative.to_owned());
-			}
-		}
-	}
-	for (path, contents) in &index.files {
-		if path.starts_with(prefix) {
-			if let Ok(relative) = path.strip_prefix(prefix) {
-				result.files.insert(relative.to_owned(), contents.clone());
-				if let Some(hash) = index.file_hashes.get(path) {
-					result.file_hashes.insert(relative.to_owned(), *hash);
-				}
-			}
-		}
-	}
-	result
-}
-
-fn hash_file(path: &Path, is_directory: bool) -> anyhow::Result<[u8; 32]> {
-	let mut hasher = blake3::Hasher::new();
-	if is_directory {
-		let mut entries = std::fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
-		entries.sort_by_key(|entry| entry.file_name());
-		for entry in entries {
-			let file_type = entry.file_type()?;
-			if file_type.is_symlink() {
-				continue;
-			}
-			hasher.update(entry.file_name().to_string_lossy().as_bytes());
-			if file_type.is_dir() {
-				hasher.update(b"dir");
-				hasher.update(&hash_file(&entry.path(), true)?);
-			} else {
-				hasher.update(b"file");
-				hasher.update(&hash_file(&entry.path(), false)?);
-			}
-		}
-	} else {
-		let mut file = File::open(path)?;
-		std::io::copy(&mut file, &mut hasher)?;
-	}
-	Ok(*hasher.finalize().as_bytes())
-}
-
-fn hash_directory_index(index: &DirectoryArchiveIndex) -> anyhow::Result<[u8; 32]> {
-	hash_directory_index_at(index, Path::new(""))
-}
-
-fn hash_directory_index_at(
-	index: &DirectoryArchiveIndex,
-	parent: &Path,
-) -> anyhow::Result<[u8; 32]> {
-	let mut hasher = blake3::Hasher::new();
-	hash_directory_index_contents(parent, index, &mut hasher)?;
-	Ok(*hasher.finalize().as_bytes())
-}
-
-fn hash_directory_index_contents(
-	parent: &Path,
-	index: &DirectoryArchiveIndex,
-	hasher: &mut blake3::Hasher,
-) -> anyhow::Result<()> {
-	let mut entries = BTreeSet::new();
-	entries.extend(
-		index
-			.directories
-			.iter()
-			.filter(|path| path.parent() == Some(parent))
-			.cloned(),
-	);
-	entries.extend(
-		index
-			.files
-			.keys()
-			.filter(|path| path.parent() == Some(parent))
-			.cloned(),
-	);
-
-	for path in entries {
-		let name = path.strip_prefix(parent).unwrap_or(&path);
-		hasher.update(name.to_string_lossy().as_bytes());
-		if index.directories.contains(&path) {
+	fn hash(&self) -> [u8; 32] {
+		let mut hasher = blake3::Hasher::new();
+		for directory in &self.directories {
 			hasher.update(b"dir");
-			hasher.update(&hash_directory_index_at(index, &path)?);
-		} else {
+			hasher.update(directory.to_str().unwrap_or_default().as_bytes());
+		}
+		for (subpath, hash) in &self.files {
 			hasher.update(b"file");
-			let hash = index
-				.file_hashes
-				.get(&path)
-				.copied()
-				.or_else(|| {
-					index
-						.files
-						.get(&path)
-						.map(|contents| *blake3::hash(contents).as_bytes())
-				})
-				.context("Indexed file hash is missing")?;
-			hasher.update(&hash);
+			hasher.update(subpath.to_str().unwrap_or_default().as_bytes());
+			hasher.update(hash.as_bytes());
 		}
+		*hasher.finalize().as_bytes()
 	}
-	Ok(())
-}
-
-fn store_directory(index: &DirectoryArchiveIndex, path: &Path) -> anyhow::Result<()> {
-	create_leading_dirs(path)?;
-	let file = File::create(path)?;
-	let mut archive = Builder::new(file);
-
-	let mut directories = index.directories.iter().collect::<Vec<_>>();
-	directories.sort();
-	for directory in directories {
-		validate_relative_path(directory)?;
-		let mut header = tar::Header::new_gnu();
-		header.set_entry_type(tar::EntryType::Directory);
-		header.set_size(0);
-		header.set_mode(0o755);
-		header.set_mtime(0);
-		header.set_cksum();
-		archive.append_data(&mut header, directory, std::io::empty())?;
-	}
-
-	let mut files = index.files.iter().collect::<Vec<_>>();
-	files.sort_by_key(|(path, _)| *path);
-	for (file_path, contents) in files {
-		validate_relative_path(file_path)?;
-		let mut header = tar::Header::new_gnu();
-		header.set_entry_type(tar::EntryType::Regular);
-		header.set_size(contents.len() as u64);
-		header.set_mode(0o644);
-		header.set_mtime(0);
-		header.set_cksum();
-		archive.append_data(&mut header, file_path, contents.as_slice())?;
-	}
-	archive.finish()?;
-	Ok(())
-}
-
-fn write_directory_index(destination: &Path, index: &DirectoryArchiveIndex) -> anyhow::Result<()> {
-	std::fs::create_dir_all(destination)?;
-	let mut directories = index.directories.iter().collect::<Vec<_>>();
-	directories.sort();
-	for directory in directories {
-		validate_relative_path(directory)?;
-		std::fs::create_dir_all(destination.join(directory))?;
-	}
-	for (path, contents) in &index.files {
-		validate_relative_path(path)?;
-		let target = destination.join(path);
-		create_leading_dirs(&target)?;
-		std::fs::write(target, contents)?;
-	}
-	Ok(())
-}
-
-fn validate_relative_path(path: &Path) -> anyhow::Result<()> {
-	if path.is_absolute()
-		|| path
-			.components()
-			.any(|component| !matches!(component, std::path::Component::Normal(_)))
-	{
-		bail!("Invalid path in component data");
-	}
-	Ok(())
-}
-
-fn load_file_contents(data: &FileData) -> anyhow::Result<Vec<u8>> {
-	if let Some(contents) = &data.contents {
-		return Ok(contents.clone());
-	}
-	match &data.source {
-		FileSource::Path(path) => Ok(std::fs::read(path)?),
-		FileSource::ArchiveEntry { archive, entry } => read_archive_entry(archive, entry),
-		FileSource::Inline => bail!("Inline file data has no contents"),
-	}
-}
-
-fn read_archive_entry(archive_path: &Path, path: &Path) -> anyhow::Result<Vec<u8>> {
-	let file = File::open(archive_path)?;
-	let mut archive = Archive::new(BufReader::new(file));
-	for entry in archive.entries()? {
-		let mut entry = entry?;
-		if normalize_archive_path(&entry.path()?)? == path {
-			let mut contents = Vec::new();
-			entry.read_to_end(&mut contents)?;
-			return Ok(contents);
-		}
-	}
-	bail!("File is missing from component archive")
-}
-
-fn copy_archive_entry(archive_path: &Path, path: &Path, destination: &Path) -> anyhow::Result<()> {
-	let file = File::open(archive_path)?;
-	let mut archive = Archive::new(BufReader::new(file));
-	for entry in archive.entries()? {
-		let mut entry = entry?;
-		if normalize_archive_path(&entry.path()?)? == path {
-			let mut destination = File::create(destination)?;
-			std::io::copy(&mut entry, &mut destination)?;
-			return Ok(());
-		}
-	}
-	bail!("File is missing from component archive")
 }

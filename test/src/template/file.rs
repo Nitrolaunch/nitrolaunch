@@ -54,10 +54,109 @@ pub async fn directory_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Res
 		apply_builtin_component(&component, &source, &storage, ComponentApplyMode::Save)
 			.await?
 			.expect("saving a directory should return its hash");
+	let storage_root = storage.join("builtin.file");
+	let manifest = storage_root
+		.join("dir")
+		.join(&component.hash[..2])
+		.join(&component.hash);
+	let manifest_contents = std::fs::read_to_string(&manifest)?;
+	for path in [
+		"root.txt",
+		"nested/options.txt",
+		"nested/deeper/values.json",
+	] {
+		let hash = manifest_contents
+			.lines()
+			.find_map(|line| {
+				line.split_once(':')
+					.filter(|(subpath, _)| *subpath == path)
+					.map(|(_, hash)| hash)
+			})
+			.ok_or_else(|| anyhow::anyhow!("Index is missing file {path}"))?;
+		let blob = storage_root.join(&hash[..2]).join(hash);
+		assert(
+			blob.exists(),
+			"directory file blob is stored by content hash",
+		)?;
+	}
+
+	let repeated = apply_builtin_component(
+		&make_component("settings", ComponentMergeMode::Replace, ""),
+		&source,
+		&storage,
+		ComponentApplyMode::Save,
+	)
+	.await?
+	.expect("saving the same directory should return its hash");
 	assert_eq(
 		component.hash,
-		"9fa1422c5e92585a9a6359dbdcc194e4d871b76902aee8c37f774bc722168994".to_owned(),
-		"directory component hash remains stable",
+		repeated.hash,
+		"directory index hash remains stable",
+	)
+}
+
+pub async fn directory_file_blobs_are_shared(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let storage = rt.paths.data.join("storage");
+	std::fs::create_dir_all(source.join("first"))?;
+	std::fs::create_dir_all(source.join("second"))?;
+	std::fs::write(source.join("first/shared.txt"), "shared contents")?;
+	std::fs::write(source.join("second/shared.txt"), "shared contents")?;
+	std::fs::write(source.join("first/changed.txt"), "first version")?;
+	std::fs::write(source.join("second/changed.txt"), "second version")?;
+
+	let first = apply_builtin_component(
+		&make_component("first", ComponentMergeMode::Replace, ""),
+		&source,
+		&storage,
+		ComponentApplyMode::Save,
+	)
+	.await?
+	.expect("saving the first directory should return its hash");
+	let second = apply_builtin_component(
+		&make_component("second", ComponentMergeMode::Replace, ""),
+		&source,
+		&storage,
+		ComponentApplyMode::Save,
+	)
+	.await?
+	.expect("saving the second directory should return its hash");
+
+	let storage_root = storage.join("builtin.file");
+	let read_file_hash = |component: &nitrolaunch::instance_crate::template::TemplateComponent,
+	                      path: &str|
+	 -> anyhow::Result<String> {
+		let manifest = storage_root
+			.join("dir")
+			.join(&component.hash[..2])
+			.join(&component.hash);
+		let contents = std::fs::read_to_string(manifest)?;
+		contents
+			.lines()
+			.find_map(|line| {
+				line.split_once(':')
+					.filter(|(subpath, _)| *subpath == path)
+					.map(|(_, hash)| hash.to_owned())
+			})
+			.ok_or_else(|| anyhow::anyhow!("Index is missing file {path}"))
+	};
+	let first_shared = read_file_hash(&first, "shared.txt")?;
+	let second_shared = read_file_hash(&second, "shared.txt")?;
+	assert_eq(
+		first_shared.clone(),
+		second_shared,
+		"identical file contents share one blob hash",
+	)?;
+	assert(
+		storage_root
+			.join(&first_shared[..2])
+			.join(&first_shared)
+			.exists(),
+		"shared file blob exists",
+	)?;
+	assert(
+		read_file_hash(&first, "changed.txt")? != read_file_hash(&second, "changed.txt")?,
+		"changed files use different blobs",
 	)
 }
 
