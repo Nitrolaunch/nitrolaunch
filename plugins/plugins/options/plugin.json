@@ -7,10 +7,44 @@
 	"nitro_version": "0.32.2",
 	"protocol_version": 3,
 	"hooks": {
-		"on_instance_setup": {
+		"add_component_formats": {
+			"constant": [
+				{
+					"id": "option",
+					"name": "Option",
+					"plural_name": "Options",
+					"icon": "properties",
+					"plugin": "options",
+					"aliases": [
+						"options",
+						"setting",
+						"settings"
+					],
+					"merge_modes": {
+						"replace": "Replace the existing option values with these values",
+						"merge_under": "Preserve existing option values and apply only options not already set",
+						"merge_over": "Apply these option values over existing values",
+						"skip": "Do not apply options that are already set"
+					}
+				}
+			]
+		},
+		"apply_components": {
 			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
 		},
-		"add_instance_config_controls": {
+		"remove_components": {
+			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
+		},
+		"discover_components": {
+			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
+		},
+		"inspect_components": {
+			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
+		},
+		"get_component_contents": {
+			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
+		},
+		"edit_component": {
 			"executable": "${PLUGIN_DIR}/nitro_plugin_options${EXE_EXTENSION}"
 		}
 	}

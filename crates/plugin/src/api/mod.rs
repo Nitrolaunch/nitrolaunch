@@ -220,6 +220,12 @@ hook_interface!(
 hook_interface!(apply_components, "apply_components", ApplyComponents);
 hook_interface!(remove_components, "remove_components", RemoveComponents);
 hook_interface!(
+	discover_components,
+	"discover_components",
+	DiscoverComponents
+);
+hook_interface!(inspect_components, "inspect_components", InspectComponents);
+hook_interface!(
 	get_component_contents,
 	"get_component_contents",
 	GetComponentContents

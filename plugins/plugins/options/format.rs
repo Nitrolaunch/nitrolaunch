@@ -107,6 +107,14 @@ pub struct OptionFormat {
 }
 
 impl OptionFormat {
+	pub fn new(side: Side, version_info: VersionInfo, data_version: i32) -> Self {
+		Self {
+			side,
+			version_info,
+			data_version,
+		}
+	}
+
 	fn sections(&self) -> &'static [OptionSection] {
 		match self.side {
 			Side::Client => CLIENT_SECTIONS,
