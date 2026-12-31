@@ -23,36 +23,43 @@ static CLIENT_SECTIONS: &[OptionSection] = &[
 	OptionSection {
 		id: "video",
 		name: "Video Settings",
+		description: "Options for video and display settings",
 		icon: NitroIcon::Picture,
 	},
 	OptionSection {
 		id: "control",
 		name: "Control Options",
+		description: "Options for controls and input devices",
 		icon: NitroIcon::Controller,
 	},
 	OptionSection {
 		id: "keybinds",
 		name: "Keybinds",
+		description: "Options for keybindings and shortcuts",
 		icon: NitroIcon::Font,
 	},
 	OptionSection {
 		id: "chat",
 		name: "Chat Options",
+		description: "Options for chat and messaging",
 		icon: NitroIcon::SpeechBubble,
 	},
 	OptionSection {
 		id: "sound",
 		name: "Sound Options",
+		description: "Options for sound and audio settings",
 		icon: NitroIcon::Audio,
 	},
 	OptionSection {
 		id: "skin",
 		name: "Skin Options",
+		description: "Options for skin and character appearance",
 		icon: NitroIcon::User,
 	},
 	OptionSection {
 		id: "stream",
 		name: "Stream Options",
+		description: "Options for streaming and broadcasting",
 		icon: NitroIcon::Picture,
 	},
 ];
@@ -60,36 +67,43 @@ static SERVER_SECTIONS: &[OptionSection] = &[
 	OptionSection {
 		id: "rcon",
 		name: "RCON Options",
+		description: "Options for remote console access",
 		icon: NitroIcon::Play,
 	},
 	OptionSection {
 		id: "query",
 		name: "Server Query Options",
+		description: "Options for server query settings",
 		icon: NitroIcon::Globe,
 	},
 	OptionSection {
 		id: "whitelist",
 		name: "Whitelist Options",
+		description: "Options for managing the server whitelist",
 		icon: NitroIcon::Filter,
 	},
 	OptionSection {
 		id: "datapack",
 		name: "Datapack Options",
+		description: "Options for datapacks",
 		icon: NitroIcon::CurlyBraces,
 	},
 	OptionSection {
 		id: "world",
 		name: "World Options",
+		description: "Options for world settings",
 		icon: NitroIcon::Sun,
 	},
 	OptionSection {
 		id: "resource_pack",
 		name: "Resource Pack Options",
+		description: "Options for resource packs",
 		icon: NitroIcon::Palette,
 	},
 	OptionSection {
 		id: "management",
 		name: "Server Management Options",
+		description: "Options for managing the server",
 		icon: NitroIcon::Sword,
 	},
 ];
@@ -97,6 +111,7 @@ static SERVER_SECTIONS: &[OptionSection] = &[
 struct OptionSection {
 	id: &'static str,
 	name: &'static str,
+	description: &'static str,
 	icon: NitroIcon,
 }
 
@@ -197,12 +212,16 @@ impl OptionFormat {
 		&self,
 		path: String,
 		name: String,
+		description: Option<String>,
 		icon: Option<NitroIcon>,
 		value: &Value,
 	) -> ComponentInfo {
 		let mut info = structured_component_info(path, Some(name), value);
 		if icon.is_some() {
 			info.icon = icon;
+		}
+		if description.is_some() {
+			info.description = description;
 		}
 		info.side = Some(self.side);
 		info
@@ -212,6 +231,7 @@ impl OptionFormat {
 		let mut info = self.option_info(
 			section.id.to_string(),
 			section.name.to_string(),
+			Some(section.description.to_string()),
 			Some(section.icon),
 			value,
 		);
@@ -258,6 +278,7 @@ impl OptionFormat {
 						let info = self.option_info(
 							definition.control.id.clone(),
 							definition.control.name.clone(),
+							definition.control.description.clone(),
 							definition.control.icon,
 							value,
 						);
@@ -286,6 +307,7 @@ impl OptionFormat {
 					let info = self.option_info(
 						option_path,
 						definition.control.name.clone(),
+						definition.control.description.clone(),
 						definition.control.icon,
 						value,
 					);
@@ -300,7 +322,8 @@ impl OptionFormat {
 					if key.is_empty() || key.contains('/') {
 						bail!("Custom option key cannot be represented as a path: {key:?}");
 					}
-					let info = self.option_info(format!("custom/{key}"), key.clone(), None, value);
+					let info =
+						self.option_info(format!("custom/{key}"), key.clone(), None, None, value);
 					children.push((info, Cow::Borrowed(value), false));
 				}
 			}

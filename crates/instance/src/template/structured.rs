@@ -567,6 +567,7 @@ pub fn structured_component_info(
 	ComponentInfo {
 		path,
 		name,
+		description: None,
 		icon: Some(icon),
 		preview: Some(value.to_string().substring_ellipsis(0..16).to_string()),
 		edit_mode: Some(ComponentEditMode::Control),

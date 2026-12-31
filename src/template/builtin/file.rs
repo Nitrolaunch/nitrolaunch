@@ -798,6 +798,7 @@ fn component_info(
 	ComponentInfo {
 		path: path.to_owned(),
 		name,
+		description: None,
 		icon: Some(icon),
 		preview: preview.map(|size| MemoryNum::from_bytes(size).nicefy().to_string()),
 		edit_mode,

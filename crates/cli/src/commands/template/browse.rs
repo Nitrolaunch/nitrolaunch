@@ -21,6 +21,7 @@ use ratatui::{
 	DefaultTerminal, Frame,
 	layout::{Constraint, Layout, Rect},
 	style::Style,
+	symbols,
 	text::{Line, Span},
 	widgets::{Block, Clear, List, ListItem, ListState, Paragraph},
 };
@@ -33,7 +34,7 @@ use tokio::{
 use crate::{
 	commands::CmdData,
 	control::{ControlEditor, ControlEditorEvent},
-	output::{TerminalOutput, char_width, fit_message_width, icon},
+	output::{TerminalOutput, char_width, icon},
 	prompt::{get_key, pick_instance, pick_template},
 };
 
@@ -235,6 +236,27 @@ impl State {
 		self.format_list_state
 			.selected()
 			.and_then(|selected| self.formats.get(selected))
+	}
+
+	fn selected_component_info(&self) -> Option<&ComponentInfo> {
+		let selected = self.component_list_state.selected()?;
+		match &self.components {
+			ComponentSet::Discovered(components) => {
+				components.get(selected).map(|component| &component.info)
+			}
+			ComponentSet::Template(components) => components.get(selected).map(|(_, info)| info),
+			ComponentSet::Explored(components) => components.get(selected),
+		}
+	}
+
+	fn selected_component(&self) -> Option<&TemplateComponent> {
+		let selected = self.component_list_state.selected()?;
+		match &self.components {
+			ComponentSet::Template(components) => {
+				components.get(selected).map(|(component, _)| component)
+			}
+			_ => None,
+		}
 	}
 
 	fn current_key(&self) -> Option<ComponentPath> {
@@ -867,6 +889,11 @@ fn render(frame: &mut Frame, state: &mut State) {
 		}
 		BrowseMode::Template { id, .. } => format!("Components in template {id}"),
 	};
+
+	let [components_area, details_area] = components_area.layout(&Layout::vertical([
+		Constraint::Fill(1),
+		Constraint::Length(1),
+	]));
 	let components_block = browser_block(&components_title, state.focus == Focus::Components);
 	let components_inner = components_block.inner(components_area);
 	frame.render_widget(components_block, components_area);
@@ -898,6 +925,22 @@ fn render(frame: &mut Frame, state: &mut State) {
 			components_inner,
 			&mut state.component_list_state,
 		);
+
+		let [description_area, merge_mode_area] = details_area.layout(&Layout::horizontal([
+			Constraint::Fill(1),
+			Constraint::Length(16),
+		]));
+		let description = state
+			.selected_component_info()
+			.and_then(|info| info.description.as_deref())
+			.unwrap_or_default();
+		let merge_mode = state
+			.selected_component()
+			.and_then(|x| x.merge_mode)
+			.map(|mode| merge_mode_label(&mode))
+			.unwrap_or_default();
+		frame.render_widget(Paragraph::new(description), description_area);
+		frame.render_widget(Paragraph::new(merge_mode).right_aligned(), merge_mode_area);
 	}
 
 	let hint = match state.focus {
@@ -963,7 +1006,7 @@ fn render_remove_confirmation(frame: &mut Frame<'_>, target: &EditTarget) {
 		|| target.component.path.clone(),
 		|subpath| format!("{}/{subpath}", target.component.path),
 	);
-	let block = Block::bordered().title("Confirm removal");
+	let block = rounded_block().title("Confirm removal");
 	let inner = block.inner(popup);
 	frame.render_widget(Clear, popup);
 	frame.render_widget(block, popup);
@@ -975,7 +1018,7 @@ fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: R
 		Constraint::Fill(1),
 		Constraint::Length(1),
 	]));
-	let block = Block::bordered().title(format!("Edit {name}"));
+	let block = rounded_block().title(format!("Edit {name}"));
 	let inner = block.inner(editor_area);
 	frame.render_widget(Clear, editor_area);
 	frame.render_widget(block, editor_area);
@@ -984,7 +1027,7 @@ fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: R
 }
 
 fn browser_block<'a>(title: &'a str, focused: bool) -> Block<'a> {
-	let block = Block::bordered().title(title);
+	let block = rounded_block().title(title);
 	if focused {
 		block.border_style(Style::new().green())
 	} else {
@@ -1007,7 +1050,6 @@ fn discovered_component_items(
 					.as_deref()
 					.unwrap_or(&component.info.path),
 				if component.has_children { "▸" } else { "·" },
-				None,
 				width,
 				component.has_children,
 			)
@@ -1027,7 +1069,6 @@ fn explored_component_items(components: &[ComponentInfo], width: u16) -> Vec<Lis
 				} else {
 					"·"
 				},
-				None,
 				width,
 				info.edit_mode == Some(ComponentEditMode::Explore),
 			)
@@ -1050,7 +1091,6 @@ fn template_component_items(
 				} else {
 					"·"
 				},
-				component.merge_mode.as_ref().map(merge_mode_label),
 				width,
 				info.edit_mode == Some(ComponentEditMode::Explore),
 			)
@@ -1073,45 +1113,31 @@ fn component_item(
 	info: &ComponentInfo,
 	name: &str,
 	fallback_icon: &str,
-	merge_mode: Option<&str>,
 	width: u16,
 	has_children: bool,
 ) -> ListItem<'static> {
 	let width = width as usize;
 	let ico = info.icon.map(icon).unwrap_or(fallback_icon);
-	let preview = info.preview.as_deref().unwrap_or("");
-	let details = match (merge_mode, preview.is_empty()) {
-		(Some(mode), false) => format!("{mode} | {preview}"),
-		(Some(mode), true) => mode.to_string(),
-		(None, false) => preview.to_string(),
-		(None, true) => String::new(),
-	};
-	let ico_width = char_width(ico.chars().next().unwrap_or(' '));
-	let max_details_width = width.saturating_sub(ico_width + 4);
-	let details_width = details
-		.chars()
-		.count()
-		.min(24)
-		.min(width / 3)
-		.max(
-			merge_mode
-				.map(str::len)
-				.unwrap_or_default()
-				.min(max_details_width),
-		)
-		.min(max_details_width);
-	let name_width = width.saturating_sub(ico_width + details_width + 4);
-	let name = fit_message_width(name, name_width).into_owned();
+	let preview = info.preview.as_deref().unwrap_or_default();
 	let ico_name = format!("{ico} {name}");
+	let ico_name_width = ico_name.chars().map(char_width).sum::<usize>();
+	let preview_width = preview.chars().map(char_width).sum::<usize>();
+	// IDK why this +2 is needed but without it the preview gets cut off
+	let padding_width = width.saturating_sub(ico_name_width + preview_width + 2);
+	let padding = if preview.is_empty() {
+		String::new()
+	} else {
+		" ".repeat(padding_width)
+	};
 	let ico_name = if has_children {
-		Span::styled(ico_name, Style::new().bold())
+		Span::styled(ico_name, Style::new().bold().underlined())
 	} else {
 		Span::raw(ico_name)
 	};
-	let details = fit_message_width(&details, details_width).into_owned();
 	ListItem::new(Line::from(vec![
 		ico_name,
-		Span::styled(details, Style::new().gray()),
+		Span::raw(padding),
+		Span::styled(preview.to_owned(), Style::new().gray()),
 	]))
 }
 
@@ -1477,4 +1503,8 @@ fn send_task_result(
 			let _ = results_tx.try_send((key, empty));
 		}
 	}
+}
+
+fn rounded_block<'a>() -> Block<'a> {
+	Block::bordered().border_set(symbols::border::ROUNDED)
 }

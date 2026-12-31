@@ -184,6 +184,10 @@ pub struct ComponentInfo {
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub name: Option<String>,
+	/// Short description of the component
+	#[serde(default)]
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
 	/// Standardized icon for this component
 	#[serde(default)]
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -208,6 +212,7 @@ impl ComponentInfo {
 		Self {
 			path,
 			name: None,
+			description: None,
 			icon: None,
 			preview: None,
 			edit_mode: None,
