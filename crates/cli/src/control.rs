@@ -340,21 +340,7 @@ impl ControlEditor {
 			}
 		}
 
-		let hint = match self.error.as_deref() {
-			Some(error) => Span::styled(error, Style::default().fg(Red)),
-			None => match self.state {
-				EditorState::Boolean | EditorState::Choice { .. } => {
-					Span::from("space to toggle; enter to apply; esc to cancel")
-				}
-				EditorState::Text(_) => Span::from("ctrl+enter to apply; esc to cancel"),
-				EditorState::Keybind(_) => {
-					Span::from("press a key to bind; ctrl+enter to apply; esc to cancel")
-				}
-				EditorState::Slider { .. } => Span::from(
-					"left/right to adjust; home/end to min/max; enter to apply; esc to cancel",
-				),
-			},
-		};
+		let hint = self.hint();
 		frame.render_widget(Paragraph::new(Line::from(hint)), status_area);
 	}
 
@@ -495,8 +481,10 @@ impl ControlEditor {
 				)
 			}
 		};
+		let hint_width = self.hint().width();
 		let width = content_width
 			.max(name_width)
+			.max(hint_width + 2)
 			.clamp(30, 72)
 			.min(area.width as usize) as u16;
 		let height = (height as u16).min(area.height);
@@ -506,6 +494,24 @@ impl ControlEditor {
 			width,
 			height,
 		)
+	}
+
+	fn hint(&self) -> Span<'static> {
+		match self.error.as_deref() {
+			Some(error) => Span::styled(error.to_string(), Style::default().fg(Red)),
+			None => match self.state {
+				EditorState::Boolean | EditorState::Choice { .. } => {
+					Span::from("space to toggle; enter to apply; esc to cancel")
+				}
+				EditorState::Text(_) => Span::from("ctrl+enter to apply; esc to cancel"),
+				EditorState::Keybind(_) => {
+					Span::from("press a key to bind; ctrl+enter to apply; esc to cancel")
+				}
+				EditorState::Slider { .. } => Span::from(
+					"left/right to adjust; home/end to min/max; enter to apply; esc to cancel",
+				),
+			},
+		}
 	}
 }
 
