@@ -991,6 +991,7 @@ fn discovered_component_items(
 				if component.has_children { "▸" } else { "·" },
 				None,
 				width,
+				component.has_children,
 			)
 		})
 		.collect()
@@ -1010,6 +1011,7 @@ fn explored_component_items(components: &[ComponentInfo], width: u16) -> Vec<Lis
 				},
 				None,
 				width,
+				info.edit_mode == Some(ComponentEditMode::Explore),
 			)
 		})
 		.collect()
@@ -1032,6 +1034,7 @@ fn template_component_items(
 				},
 				component.merge_mode.as_ref().map(merge_mode_label),
 				width,
+				info.edit_mode == Some(ComponentEditMode::Explore),
 			)
 		})
 		.collect()
@@ -1054,6 +1057,7 @@ fn component_item(
 	fallback_icon: &str,
 	merge_mode: Option<&str>,
 	width: u16,
+	has_children: bool,
 ) -> ListItem<'static> {
 	let width = width as usize;
 	let ico = info.icon.map(icon).unwrap_or(fallback_icon);
@@ -1080,9 +1084,15 @@ fn component_item(
 		.min(max_details_width);
 	let name_width = width.saturating_sub(ico_width + details_width + 4);
 	let name = fit_message_width(name, name_width).into_owned();
+	let ico_name = format!("{ico} {name}");
+	let ico_name = if has_children {
+		Span::styled(ico_name, Style::new().bold())
+	} else {
+		Span::raw(ico_name)
+	};
 	let details = fit_message_width(&details, details_width).into_owned();
 	ListItem::new(Line::from(vec![
-		Span::raw(format!("{ico} {name} ")),
+		ico_name,
 		Span::styled(details, Style::new().gray()),
 	]))
 }
