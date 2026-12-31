@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{collections::HashMap, sync::LazyLock};
 
 use nitro_shared::{
 	Side,
@@ -25,6 +25,46 @@ pub static SERVER_DEFINITIONS: LazyLock<Vec<OptionDefinition>> = LazyLock::new(|
 	serde_json::from_str(SERVER_DEFINITIONS_JSON).expect("Failed to parse server.json")
 });
 
+/// Gets the definition of an option by id
+pub fn get_definition(
+	definitions: &'static LazyLock<Vec<OptionDefinition>>,
+	id: &str,
+) -> Option<&'static OptionDefinition> {
+	definitions.iter().find(|def| def.control.id == id)
+}
+
+/// Gets the definitions of all options for a given side
+pub fn get_definitions(side: Side) -> &'static LazyLock<Vec<OptionDefinition>> {
+	match side {
+		Side::Client => &CLIENT_DEFINITIONS,
+		Side::Server => &SERVER_DEFINITIONS,
+	}
+}
+
+/// Gets all the options under a given section
+pub fn get_section_definitions(
+	definitions: &'static LazyLock<Vec<OptionDefinition>>,
+	section: &str,
+) -> Vec<&'static OptionDefinition> {
+	definitions
+		.iter()
+		.filter(|def| def.control.section.as_deref() == Some(section))
+		.collect()
+}
+
+/// Gets the keys that are not defined in the definitions
+pub fn get_custom_keys(
+	definitions: &'static LazyLock<Vec<OptionDefinition>>,
+	version_info: &VersionInfo,
+	keys: &HashMap<String, String>,
+) -> HashMap<String, String> {
+	let mut keys = keys.clone();
+	for def in definitions.iter() {
+		def.remove_from_keys(&mut keys, version_info);
+	}
+	keys
+}
+
 /// Definition of an option which can be used for display, validation, and reading/writing
 #[derive(Deserialize)]
 pub struct OptionDefinition {
@@ -36,30 +76,76 @@ pub struct OptionDefinition {
 }
 
 impl OptionDefinition {
+	/// Gets the mapping for this option that matches the given version info
+	pub fn get_mapping_for_version(&self, version_info: &VersionInfo) -> Option<&OptionMapping> {
+		self.mappings
+			.iter()
+			.find(|mapping| mapping.version.matches_info(version_info))
+	}
+
 	/// Reads the value from the file, using the first mapping that matches the version info
 	pub fn read(&self, value: &str, side: Side, version_info: &VersionInfo) -> Value {
-		for mapping in &self.mappings {
-			if mapping.version.matches_info(version_info) {
+		if let Some(mapping) = self.get_mapping_for_version(version_info) {
+			mapping
+				.codec
+				.read(value, &self.control.schema, side, version_info)
+		} else {
+			Value::Null
+		}
+	}
+
+	/// Reads the value from the keys, using the first mapping that matches the version info
+	pub fn read_from_keys(
+		&self,
+		keys: &HashMap<String, String>,
+		side: Side,
+		version_info: &VersionInfo,
+	) -> Value {
+		if let Some(mapping) = self.get_mapping_for_version(version_info) {
+			if let Some(value) = keys.get(&mapping.key) {
 				return mapping
 					.codec
 					.read(value, &self.control.schema, side, version_info);
 			}
 		}
-
 		Value::Null
 	}
 
 	/// Writes the value to the file, using the first mapping that matches the version info
 	pub fn write(&self, value: &Value, side: Side, version_info: &VersionInfo) -> Option<String> {
-		for mapping in &self.mappings {
-			if mapping.version.matches_info(version_info) {
-				return mapping
+		if let Some(mapping) = self.get_mapping_for_version(version_info) {
+			mapping
+				.codec
+				.write(value, &self.control.schema, side, version_info)
+		} else {
+			None
+		}
+	}
+
+	/// Writes the value to the keys, using the first mapping that matches the version info
+	pub fn write_to_keys(
+		&self,
+		value: &Value,
+		keys: &mut HashMap<String, String>,
+		side: Side,
+		version_info: &VersionInfo,
+	) {
+		if let Some(mapping) = self.get_mapping_for_version(version_info) {
+			if let Some(value) =
+				mapping
 					.codec
-					.write(value, &self.control.schema, side, version_info);
+					.write(value, &self.control.schema, side, version_info)
+			{
+				keys.insert(mapping.key.clone(), value);
 			}
 		}
+	}
 
-		None
+	/// Removes the value from the keys, using the first mapping that matches the version info
+	pub fn remove_from_keys(&self, keys: &mut HashMap<String, String>, version_info: &VersionInfo) {
+		if let Some(mapping) = self.get_mapping_for_version(version_info) {
+			keys.remove(&mapping.key);
+		}
 	}
 }
 

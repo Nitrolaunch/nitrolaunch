@@ -294,35 +294,46 @@ pub fn store_structured_data(
 	storage_dir: &Path,
 ) -> anyhow::Result<[u8; 32]> {
 	let hash = hash_json(data);
-	let hash_hex = hex::encode(hash);
-	let bucket_path = structured_bucket_path(&hash_hex, storage_dir)?;
+	let hash_hex = hex::encode(&hash);
+	store_structured_data_with_hash(data, &hash_hex, storage_dir)?;
+	Ok(hash)
+}
+
+/// Stores structured JSON data in the storage directory with the given blake3 hash
+pub fn store_structured_data_with_hash(
+	data: &serde_json::Value,
+	hash: &str,
+	storage_dir: &Path,
+) -> anyhow::Result<()> {
+	let bucket_path = structured_bucket_path(hash, storage_dir)?;
 	create_leading_dirs(&bucket_path)
 		.with_context(|| format!("Failed to create directories for {:?}", bucket_path))?;
 	let mut bucket = read_structured_bucket(&bucket_path)?;
-	if let Some(existing) = bucket.get(&hash_hex)
+	if let Some(existing) = bucket.get(hash)
 		&& existing != data
 	{
 		bail!(
 			"Structured data hash {} already has different data in {:?}",
-			hash_hex,
+			hash,
 			bucket_path
 		);
 	}
-	bucket.insert(hash_hex, data.clone());
+	bucket.insert(hash.to_string(), data.clone());
 	write_structured_bucket(&bucket_path, bucket)?;
-	Ok(hash)
+	Ok(())
 }
 
 /// Loads structured JSON data from the storage directory by its blake3 hash
-pub fn load_structured_data(hash: &str, storage_dir: &Path) -> anyhow::Result<serde_json::Value> {
+pub fn load_structured_data(
+	hash: &str,
+	storage_dir: &Path,
+) -> anyhow::Result<Option<serde_json::Value>> {
 	let bucket_path = structured_bucket_path(hash, storage_dir)?;
+	if !bucket_path.exists() {
+		return Ok(None);
+	}
 	let bucket = read_structured_bucket(&bucket_path)?;
-	bucket.get(hash).cloned().with_context(|| {
-		format!(
-			"Structured data hash {} was not found in {:?}",
-			hash, bucket_path
-		)
-	})
+	Ok(bucket.get(hash).cloned())
 }
 
 /// Removes structured JSON data from the storage directory by its blake3 hash
@@ -559,6 +570,7 @@ pub fn structured_component_info(
 		icon: Some(icon),
 		preview: Some(value.to_string().substring_ellipsis(0..16).to_string()),
 		edit_mode: Some(ComponentEditMode::Control),
+		side: None,
 	}
 }
 

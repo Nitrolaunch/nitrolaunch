@@ -550,7 +550,7 @@
 		]
 	},
 	{
-		"id": "gamemode.default",
+		"id": "default_gamemode",
 		"name": "Default Gamemode",
 		"icon": "controller",
 		"description": "The default game mode for players",
@@ -599,7 +599,7 @@
 		]
 	},
 	{
-		"id": "gamemode.force",
+		"id": "force_gamemode",
 		"name": "Force Gamemode",
 		"icon": "controller",
 		"description": "Forced use of players to use the default gamemode",
@@ -758,7 +758,7 @@
 		]
 	},
 	{
-		"id": "datapacks.function_permission_level",
+		"id": "datapack.function_permission_level",
 		"name": "Function Permission Level",
 		"section": "datapack",
 		"icon": "curly_braces",
@@ -776,7 +776,7 @@
 		]
 	},
 	{
-		"id": "datapacks.initial_enabled",
+		"id": "datapack.initial_enabled",
 		"name": "Initially Enabled",
 		"section": "datapack",
 		"icon": "box_plus",
@@ -791,7 +791,7 @@
 		]
 	},
 	{
-		"id": "datapacks.initial_disabled",
+		"id": "datapack.initial_disabled",
 		"name": "Initially Disabled",
 		"section": "datapack",
 		"icon": "box",

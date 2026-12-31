@@ -17,6 +17,7 @@ use nitro_shared::Side;
 use crate::controls::{all_client_options, all_server_options, universal_options};
 
 mod controls;
+mod format;
 
 fn main() -> anyhow::Result<()> {
 	let mut plugin = ExecutablePlugin::from_manifest_file("options", include_str!("plugin.json"))?;

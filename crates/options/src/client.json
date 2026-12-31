@@ -579,7 +579,7 @@
 		]
 	},
 	{
-		"id": "control.keys.forward",
+		"id": "keybinds.forward",
 		"name": "Move Forward",
 		"section": "keybinds",
 		"icon": "man_run",
@@ -594,7 +594,7 @@
 		]
 	},
 	{
-		"id": "control.keys.left",
+		"id": "keybinds.left",
 		"name": "Move Left",
 		"section": "keybinds",
 		"icon": "arrow_left",
@@ -609,7 +609,7 @@
 		]
 	},
 	{
-		"id": "control.keys.back",
+		"id": "keybinds.back",
 		"name": "Move Back",
 		"section": "keybinds",
 		"icon": "arrow_down",
@@ -624,7 +624,7 @@
 		]
 	},
 	{
-		"id": "control.keys.right",
+		"id": "keybinds.right",
 		"name": "Move Right",
 		"section": "keybinds",
 		"icon": "arrow_right",
@@ -639,7 +639,7 @@
 		]
 	},
 	{
-		"id": "control.keys.jump",
+		"id": "keybinds.jump",
 		"name": "Jump",
 		"section": "keybinds",
 		"icon": "man_run",
@@ -654,7 +654,7 @@
 		]
 	},
 	{
-		"id": "control.keys.sneak",
+		"id": "keybinds.sneak",
 		"name": "Sneak",
 		"section": "keybinds",
 		"icon": "man_walk",
@@ -669,7 +669,7 @@
 		]
 	},
 	{
-		"id": "control.keys.sprint",
+		"id": "keybinds.sprint",
 		"name": "Sprint",
 		"section": "keybinds",
 		"icon": "speed",
@@ -684,7 +684,7 @@
 		]
 	},
 	{
-		"id": "control.keys.attack",
+		"id": "keybinds.attack",
 		"name": "Attack / Destroy",
 		"section": "keybinds",
 		"icon": "sword",
@@ -699,7 +699,7 @@
 		]
 	},
 	{
-		"id": "control.keys.use",
+		"id": "keybinds.use",
 		"name": "Use Item / Place Block",
 		"section": "keybinds",
 		"icon": "controller",
@@ -714,7 +714,7 @@
 		]
 	},
 	{
-		"id": "control.keys.drop",
+		"id": "keybinds.drop",
 		"name": "Drop Item",
 		"section": "keybinds",
 		"icon": "arrow_down",
@@ -729,7 +729,7 @@
 		]
 	},
 	{
-		"id": "control.keys.pick_item",
+		"id": "keybinds.pick_item",
 		"name": "Pick Block",
 		"section": "keybinds",
 		"icon": "box",
@@ -744,7 +744,7 @@
 		]
 	},
 	{
-		"id": "control.keys.swap_offhand",
+		"id": "keybinds.swap_offhand",
 		"name": "Swap Offhand",
 		"section": "keybinds",
 		"icon": "cycle",
@@ -764,7 +764,7 @@
 		]
 	},
 	{
-		"id": "control.keys.inventory",
+		"id": "keybinds.inventory",
 		"name": "Open Inventory",
 		"section": "keybinds",
 		"icon": "box",
@@ -779,7 +779,7 @@
 		]
 	},
 	{
-		"id": "control.keys.advancements",
+		"id": "keybinds.advancements",
 		"name": "Advancements",
 		"section": "keybinds",
 		"icon": "star",
@@ -795,7 +795,7 @@
 		]
 	},
 	{
-		"id": "control.keys.chat",
+		"id": "keybinds.chat",
 		"name": "Open Chat",
 		"section": "keybinds",
 		"icon": "speech_bubble",
@@ -810,7 +810,7 @@
 		]
 	},
 	{
-		"id": "control.keys.command",
+		"id": "keybinds.command",
 		"name": "Command",
 		"section": "keybinds",
 		"icon": "speech_bubble",
@@ -825,7 +825,7 @@
 		]
 	},
 	{
-		"id": "control.keys.playerlist",
+		"id": "keybinds.playerlist",
 		"name": "Player List",
 		"section": "keybinds",
 		"icon": "multiple_users",
@@ -840,7 +840,7 @@
 		]
 	},
 	{
-		"id": "control.keys.social_interactions",
+		"id": "keybinds.social_interactions",
 		"name": "Social Interactions",
 		"section": "keybinds",
 		"icon": "multiple_users",
@@ -855,7 +855,7 @@
 		]
 	},
 	{
-		"id": "control.keys.toggle_perspective",
+		"id": "keybinds.toggle_perspective",
 		"name": "Toggle Perspective",
 		"section": "keybinds",
 		"icon": "picture",
@@ -870,7 +870,7 @@
 		]
 	},
 	{
-		"id": "control.keys.smooth_camera",
+		"id": "keybinds.smooth_camera",
 		"name": "Smooth Camera",
 		"section": "keybinds",
 		"icon": "picture",
@@ -885,7 +885,7 @@
 		]
 	},
 	{
-		"id": "control.keys.fullscreen",
+		"id": "keybinds.fullscreen",
 		"name": "Toggle Fullscreen",
 		"section": "keybinds",
 		"icon": "fullscreen",
@@ -900,7 +900,7 @@
 		]
 	},
 	{
-		"id": "control.keys.spectator_outlines",
+		"id": "keybinds.spectator_outlines",
 		"name": "Spectator Outlines",
 		"section": "keybinds",
 		"icon": "info",
@@ -915,7 +915,7 @@
 		]
 	},
 	{
-		"id": "control.keys.screenshot",
+		"id": "keybinds.screenshot",
 		"name": "Take Screenshot",
 		"section": "keybinds",
 		"icon": "picture",
@@ -930,7 +930,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_1",
+		"id": "keybinds.hotbar_1",
 		"name": "Hotbar Slot 1",
 		"section": "keybinds",
 		"icon": "box",
@@ -945,7 +945,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_2",
+		"id": "keybinds.hotbar_2",
 		"name": "Hotbar Slot 2",
 		"section": "keybinds",
 		"icon": "box",
@@ -960,7 +960,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_3",
+		"id": "keybinds.hotbar_3",
 		"name": "Hotbar Slot 3",
 		"section": "keybinds",
 		"icon": "box",
@@ -975,7 +975,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_4",
+		"id": "keybinds.hotbar_4",
 		"name": "Hotbar Slot 4",
 		"section": "keybinds",
 		"icon": "box",
@@ -990,7 +990,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_5",
+		"id": "keybinds.hotbar_5",
 		"name": "Hotbar Slot 5",
 		"section": "keybinds",
 		"icon": "box",
@@ -1005,7 +1005,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_6",
+		"id": "keybinds.hotbar_6",
 		"name": "Hotbar Slot 6",
 		"section": "keybinds",
 		"icon": "box",
@@ -1020,7 +1020,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_7",
+		"id": "keybinds.hotbar_7",
 		"name": "Hotbar Slot 7",
 		"section": "keybinds",
 		"icon": "box",
@@ -1035,7 +1035,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_8",
+		"id": "keybinds.hotbar_8",
 		"name": "Hotbar Slot 8",
 		"section": "keybinds",
 		"icon": "box",
@@ -1050,7 +1050,7 @@
 		]
 	},
 	{
-		"id": "control.keys.hotbar_9",
+		"id": "keybinds.hotbar_9",
 		"name": "Hotbar Slot 9",
 		"section": "keybinds",
 		"icon": "box",
@@ -1065,7 +1065,7 @@
 		]
 	},
 	{
-		"id": "control.keys.save_toolbar",
+		"id": "keybinds.save_toolbar",
 		"name": "Save Toolbar",
 		"section": "keybinds",
 		"icon": "file",
@@ -1081,7 +1081,7 @@
 		]
 	},
 	{
-		"id": "control.keys.load_toolbar",
+		"id": "keybinds.load_toolbar",
 		"name": "Load Toolbar",
 		"section": "keybinds",
 		"icon": "upload",
@@ -1097,7 +1097,7 @@
 		]
 	},
 	{
-		"id": "control.keys.boss_mode",
+		"id": "keybinds.boss_mode",
 		"name": "Toggle Boss Mode",
 		"section": "keybinds",
 		"icon": "sword",
@@ -1113,7 +1113,7 @@
 		]
 	},
 	{
-		"id": "control.keys.decrease_view",
+		"id": "keybinds.decrease_view",
 		"name": "Decrease View Distance",
 		"section": "keybinds",
 		"icon": "picture",
@@ -1129,7 +1129,7 @@
 		]
 	},
 	{
-		"id": "control.keys.increase_view",
+		"id": "keybinds.increase_view",
 		"name": "Increase View Distance",
 		"section": "keybinds",
 		"icon": "picture",
@@ -1145,7 +1145,7 @@
 		]
 	},
 	{
-		"id": "control.keys.stream_commercial",
+		"id": "keybinds.stream_commercial",
 		"name": "Stream Commercial",
 		"section": "keybinds",
 		"icon": "play",
@@ -1161,7 +1161,7 @@
 		]
 	},
 	{
-		"id": "control.keys.stream_pause_unpause",
+		"id": "keybinds.stream_pause_unpause",
 		"name": "Pause / Unpause Stream",
 		"section": "keybinds",
 		"icon": "play",
@@ -1177,7 +1177,7 @@
 		]
 	},
 	{
-		"id": "control.keys.stream_start_stop",
+		"id": "keybinds.stream_start_stop",
 		"name": "Start / Stop Stream",
 		"section": "keybinds",
 		"icon": "play",
@@ -1193,7 +1193,7 @@
 		]
 	},
 	{
-		"id": "control.keys.stream_toggle_microphone",
+		"id": "keybinds.stream_toggle_microphone",
 		"name": "Toggle Microphone",
 		"section": "keybinds",
 		"icon": "microphone",
@@ -2221,7 +2221,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.master",
+		"id": "sound.master",
 		"name": "Master Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2241,7 +2241,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.music",
+		"id": "sound.music",
 		"name": "Music Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2261,7 +2261,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.record",
+		"id": "sound.record",
 		"name": "Record Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2285,7 +2285,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.weather",
+		"id": "sound.weather",
 		"name": "Weather Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2305,7 +2305,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.block",
+		"id": "sound.block",
 		"name": "Block Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2329,7 +2329,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.hostile",
+		"id": "sound.hostile",
 		"name": "Hostile Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2353,7 +2353,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.neutral",
+		"id": "sound.neutral",
 		"name": "Neutral Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2377,7 +2377,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.player",
+		"id": "sound.player",
 		"name": "Player Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2401,7 +2401,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.ambient",
+		"id": "sound.ambient",
 		"name": "Ambient Volume",
 		"section": "sound",
 		"icon": "audio",
@@ -2421,7 +2421,7 @@
 		]
 	},
 	{
-		"id": "sound.volume.voice",
+		"id": "sound.voice",
 		"name": "Voice Volume",
 		"section": "sound",
 		"icon": "audio",

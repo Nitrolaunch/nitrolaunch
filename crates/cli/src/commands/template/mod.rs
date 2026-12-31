@@ -384,6 +384,7 @@ pub async fn include(data: &mut CmdData<'_>, args: Vec<String>) -> anyhow::Resul
 			name: None,
 			hash: String::new(),
 			merge_mode: args.merge_mode,
+			side: None,
 		};
 
 		template

@@ -47,6 +47,7 @@ fn json_component(path: &str, merge_mode: ComponentMergeMode) -> TemplateCompone
 		name: None,
 		merge_mode: Some(merge_mode),
 		hash: String::new(),
+		side: None,
 	}
 }
 

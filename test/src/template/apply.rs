@@ -83,6 +83,7 @@ async fn store_file_component(
 		name: None,
 		merge_mode: Some(merge_mode),
 		hash: String::new(),
+		side: None,
 	};
 	Ok(apply_builtin_component(
 		&component,

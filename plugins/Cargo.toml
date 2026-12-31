@@ -109,6 +109,7 @@ color-print = { workspace = true }
 dashmap = { workspace = true }
 discord-rich-presence = { workspace = true }
 glob = { workspace = true }
+hex = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }

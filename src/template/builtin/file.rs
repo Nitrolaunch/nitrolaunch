@@ -300,14 +300,7 @@ impl ComponentFormatImpl for FileFormat {
 		Ok(())
 	}
 
-	async fn remove_instance(
-		&mut self,
-		path: &str,
-		_hash: Option<&str>,
-		_merge_mode: ComponentMergeMode,
-		_pretemplate_component: Option<&TemplateComponent>,
-		instance_dir: &Path,
-	) -> anyhow::Result<()> {
+	async fn remove_instance(&mut self, path: &str, instance_dir: &Path) -> anyhow::Result<()> {
 		self.check_path(path)?;
 		let path = instance_dir.join(path);
 		if !tokio::fs::try_exists(&path).await? {
@@ -364,7 +357,12 @@ impl ComponentFormatImpl for FileFormat {
 		Ok(())
 	}
 
-	fn to_contents(&self, data: &Self::Data, subpath: &str) -> anyhow::Result<ComponentContents> {
+	fn to_contents(
+		&self,
+		data: &Self::Data,
+		subpath: &str,
+		_full_path: &str,
+	) -> anyhow::Result<ComponentContents> {
 		match data {
 			FileComponentData::File(data) => {
 				if !subpath.is_empty() {
@@ -795,6 +793,7 @@ fn component_info(
 		icon: Some(icon),
 		preview: preview.map(|size| MemoryNum::from_bytes(size).nicefy().to_string()),
 		edit_mode,
+		side: None,
 	}
 }
 
