@@ -1,136 +1,200 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::path::{Path, PathBuf};
 
-use anyhow::Context;
-use nitro_core::Paths;
-use nitro_options::{
-	Options, client::write_options_txt, read_options, server::write_server_properties,
+use anyhow::{Context, bail};
+use nitro_instance::template::{
+	ComponentApplyMode, ComponentContents, ComponentEditMode, ComponentInfo, ComponentLocation,
+	TemplateComponent, format::ComponentFormatImpl,
 };
 use nitro_plugin::{
-	api::executable::{ExecutablePlugin, HookContext},
-	hook::{
-		Hook,
-		hooks::{AddInstanceConfigControlsResult, OnInstanceSetupResult},
-	},
+	api::executable::ExecutablePlugin,
+	hook::hooks::{ApplyComponentsResult, RemoveComponentsResult},
 };
-use nitro_shared::Side;
+use nitro_shared::{
+	Side,
+	versions::{MinecraftLatestVersion, MinecraftVersionDeser, VersionInfo},
+};
+use tokio::runtime::Runtime;
 
-use crate::controls::{all_client_options, all_server_options, universal_options};
+use crate::format::OptionFormat;
 
-mod controls;
 mod format;
 
 fn main() -> anyhow::Result<()> {
 	let mut plugin = ExecutablePlugin::from_manifest_file("options", include_str!("plugin.json"))?;
-	plugin.on_instance_setup(|ctx, arg| {
-		let Some(inst_dir) = arg.inst_dir else {
-			return Ok(OnInstanceSetupResult::default());
-		};
+	plugin.apply_components(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			let side = arg.config.side.context("Side missing")?;
+			let version_info = version_info(arg.config.version.as_ref());
+			let source_dir = PathBuf::from(arg.source_dir);
+			let target_dir = PathBuf::from(arg.target_dir);
+			let mut result = ApplyComponentsResult::default();
+			let mut format = OptionFormat::new(side, version_info.clone(), 4671);
 
-		// Consolidate the options from all the sources
-		let mut keys = HashMap::new();
-		if let Some(global_options) = get_global_options(&ctx)? {
-			match arg.side.unwrap() {
-				Side::Client => {
-					if let Some(global_options) = &global_options.client {
-						let global_keys =
-							nitro_options::client::create_keys(global_options, &arg.version_info)
-								.context("Failed to create keys for global options")?;
-						keys.extend(global_keys);
-					}
+			for component in arg.components {
+				if !is_option_component(&component) {
+					continue;
 				}
-				Side::Server => {
-					if let Some(global_options) = &global_options.server {
-						let global_keys =
-							nitro_options::server::create_keys(global_options, &arg.version_info)
-								.context("Failed to create keys for global options")?;
-						keys.extend(global_keys);
-					}
-				}
+				let pretemplate = format
+					.apply(&component, arg.apply_mode, &source_dir, &target_dir)
+					.await?;
+				result.successful_components.push(component);
+				result.result_components.extend(pretemplate);
 			}
-		}
-		// Instance-specific
-		if let Some(options) = arg.config.plugin_config.get("options") {
-			// Allow templates to specify both client and server options
-			let override_keys =
-				if let Ok(options) = serde_json::from_value::<Options>(options.clone()) {
-					match arg.side.unwrap() {
-						Side::Client => nitro_options::client::create_keys(
-							&options.client.unwrap_or_default(),
-							&arg.version_info,
-						)
-						.context("Failed to create keys for override options")?,
-						Side::Server => nitro_options::server::create_keys(
-							&options.server.unwrap_or_default(),
-							&arg.version_info,
-						)
-						.context("Failed to create keys for override options")?,
-					}
-				} else {
-					match arg.side.unwrap() {
-						Side::Client => {
-							let options = serde_json::from_value(options.clone())?;
-							nitro_options::client::create_keys(&options, &arg.version_info)
-								.context("Failed to create keys for override options")?
-						}
-						Side::Server => {
-							let options = serde_json::from_value(options.clone())?;
-							nitro_options::server::create_keys(&options, &arg.version_info)
-								.context("Failed to create keys for override options")?
-						}
-					}
-				};
 
-			keys.extend(override_keys);
-		}
-
-		// Write the options
-		if !keys.is_empty() {
-			match arg.side.unwrap() {
-				Side::Client => {
-					let options_path = PathBuf::from(inst_dir).join("options.txt");
-					let paths = Paths::new()?;
-					let data_version =
-						nitro_core::io::minecraft::get_data_version(&arg.version_info, &paths.jars);
-					write_options_txt(keys, &options_path, &data_version)
-						.context("Failed to write options.txt")?;
-				}
-				Side::Server => {
-					let options_path = PathBuf::from(inst_dir).join("server.properties");
-					write_server_properties(keys, &options_path)
-						.context("Failed to write server.properties")?;
-				}
-			}
-		}
-
-		Ok(OnInstanceSetupResult::default())
+			Ok(result)
+		})
 	})?;
 
-	plugin.add_instance_config_controls(|_, _| {
-		let mut out = Vec::new();
+	plugin.remove_components(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			let side = arg.config.side.context("Side missing")?;
+			let version_info = version_info(arg.config.version.as_ref());
+			let target_dir = PathBuf::from(arg.target_dir);
+			let storage_dir = PathBuf::from(arg.storage_dir);
+			let location = match arg.apply_mode {
+				ComponentApplyMode::Restore => ComponentLocation::Instance,
+				ComponentApplyMode::TransferStorage => ComponentLocation::Storage,
+				ComponentApplyMode::Save => bail!("Cannot remove components in save mode"),
+			};
+			let mut result = RemoveComponentsResult::default();
+			let mut format = OptionFormat::new(side, version_info.clone(), 4671);
 
-		out.extend(universal_options());
+			for component in arg.components {
+				if !is_option_component(&component) {
+					continue;
+				}
 
-		let client = all_client_options().into_iter().map(|mut x| {
-			x.id = format!("options.client.{}", x.id);
-			x.side = Some(Side::Client);
-			x
-		});
-		out.extend(client);
+				let pretemplate = arg
+					.pretemplate_components
+					.iter()
+					.find(|pretemplate| *pretemplate == &component);
+				format
+					.remove(&component, pretemplate, location, &storage_dir, &target_dir)
+					.await?;
+				result.successful_components.push(component);
+			}
 
-		let server = all_server_options().into_iter().map(|mut x| {
-			x.id = format!("options.server.{}", x.id);
-			x.side = Some(Side::Server);
-			x
-		});
-		out.extend(server);
+			Ok(result)
+		})
+	})?;
 
-		Ok(AddInstanceConfigControlsResult { controls: out })
+	plugin.discover_components(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			if arg.format != "option" {
+				return Ok(Vec::new());
+			}
+			let side = arg.config.side.context("Instance side is unavailable")?;
+			let format = OptionFormat::new(side, version_info(arg.config.version.as_ref()), 4671);
+			format.discover(&arg.path, Path::new(&arg.dir)).await
+		})
+	})?;
+
+	plugin.inspect_components(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			let storage_dir = PathBuf::from(arg.storage_dir);
+			let mut infos = Vec::new();
+			let format = OptionFormat::new(Side::Client, version_info(None), 4671);
+
+			for component in arg.components {
+				if !is_option_component(&component) {
+					continue;
+				}
+				let contents = format
+					.get_contents(&component, "", ComponentLocation::Storage, &storage_dir)
+					.await?;
+				let mut info = ComponentInfo::new(component.path.clone());
+				info.name = component.name.clone().or_else(|| {
+					Some(if component.path.is_empty() {
+						"Options".to_string()
+					} else {
+						component.path.clone()
+					})
+				});
+				info.edit_mode = Some(match &contents {
+					ComponentContents::Explore(_) => ComponentEditMode::Explore,
+					ComponentContents::Control { .. } => ComponentEditMode::Control,
+					ComponentContents::Text(_) => ComponentEditMode::Text,
+				});
+				info.preview = match contents {
+					ComponentContents::Control { value, .. } => Some(value.to_string()),
+					ComponentContents::Text(text) => Some(text),
+					ComponentContents::Explore(_) => None,
+				};
+				infos.push(info);
+			}
+
+			Ok(infos)
+		})
+	})?;
+
+	plugin.get_component_contents(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			if !is_option_component(&arg.component) {
+				bail!("Component is not an option component");
+			}
+			let side = arg
+				.component
+				.side
+				.context("Option component side is unavailable")?;
+			let format = OptionFormat::new(side, version_info(None), 4671);
+			format
+				.get_contents(
+					&arg.component,
+					arg.subpath.as_deref().unwrap_or_default(),
+					arg.location,
+					Path::new(&arg.src_dir),
+				)
+				.await
+		})
+	})?;
+
+	plugin.edit_component(|_, arg| {
+		let runtime = Runtime::new()?;
+		runtime.block_on(async move {
+			if !is_option_component(&arg.component) {
+				bail!("Component is not an option component");
+			}
+			let side = arg
+				.component
+				.side
+				.context("Option component side is unavailable")?;
+			let mut format = OptionFormat::new(side, version_info(None), 4671);
+			format
+				.edit(
+					&arg.component,
+					arg.subpath.as_deref().unwrap_or_default(),
+					arg.edit,
+					arg.location,
+					Path::new(&arg.src_dir),
+					arg.is_still_used,
+				)
+				.await
+		})
 	})?;
 
 	Ok(())
 }
 
-fn get_global_options<H: Hook>(ctx: &HookContext<'_, H>) -> anyhow::Result<Option<Options>> {
-	let config_file = ctx.get_config_dir()?.join("options.json");
-	read_options(&config_file)
+fn is_option_component(component: &TemplateComponent) -> bool {
+	component.format == "option" && component.plugin.as_deref() == Some("options")
+}
+
+fn version_info(version: Option<&MinecraftVersionDeser>) -> VersionInfo {
+	let version = match version {
+		Some(MinecraftVersionDeser::Version(version)) => version.to_string(),
+		Some(MinecraftVersionDeser::Latest(MinecraftLatestVersion::Release)) => "latest".into(),
+		Some(MinecraftVersionDeser::Latest(MinecraftLatestVersion::Snapshot)) => {
+			"latest_snapshot".into()
+		}
+		None => String::new(),
+	};
+	VersionInfo {
+		version,
+		versions: Vec::new(),
+	}
 }
