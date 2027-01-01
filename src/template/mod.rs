@@ -543,6 +543,66 @@ pub async fn remove_component(
 	Ok(())
 }
 
+/// Transfers components from one instance to another
+pub async fn transfer_instance_components(
+	components: &[TemplateComponent],
+	src_dir: &Path,
+	dest_dir: &Path,
+	src_config: &InstanceConfig,
+	dest_config: &InstanceConfig,
+	paths: &Paths,
+	plugins: &PluginManager,
+	o: &mut impl NitroOutput,
+) -> anyhow::Result<()> {
+	let total_len = components.len();
+	let (builtin_components, plugin_components) = builtin::extract_builtin_components(components);
+	let mut successful_components = Vec::new();
+
+	for component in builtin_components {
+		match builtin::apply_builtin_component(
+			&component,
+			src_dir,
+			dest_dir,
+			ComponentApplyMode::TransferInstance,
+		)
+		.await
+		{
+			Ok(_) => successful_components.push(component),
+			Err(e) => o.display(MessageContents::Error(format!(
+				"Failed to transfer component {component:?}: {e:?}"
+			))),
+		}
+	}
+
+	let arg = ApplyComponentsArg {
+		src_config: src_config.clone(),
+		dest_config: dest_config.clone(),
+		components: plugin_components,
+		source_dir: src_dir.to_string_lossy().to_string(),
+		target_dir: dest_dir.to_string_lossy().to_string(),
+		apply_mode: ComponentApplyMode::TransferInstance,
+		merge_mode: ComponentMergeMode::MergeUnder,
+	};
+	if let Ok(mut results) = plugins.call_hook(ApplyComponents, &arg, paths, o).await {
+		while let Some(result) = results.next() {
+			match result.result(o).await {
+				Ok(result) => successful_components.extend(result.successful_components),
+				Err(e) => o.display(MessageContents::Error(format!(
+					"Failed to transfer components: {e:?}"
+				))),
+			}
+		}
+	}
+
+	if total_len > successful_components.len() {
+		bail!(
+			"Failed to transfer {} components",
+			total_len - successful_components.len()
+		);
+	}
+	Ok(())
+}
+
 /// Loads plugin and builtin component formats
 pub async fn load_formats(
 	paths: &Paths,

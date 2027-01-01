@@ -10,8 +10,12 @@ use nitro_config::{
 	template::TemplateConfig,
 };
 use nitro_core::io::files::open_file_append;
-use nitro_instance::files::{
-	InstanceSave, ServerInfo, get_instance_saves, get_instance_screenshots, get_instance_servers,
+use nitro_instance::{
+	files::{
+		InstanceSave, ServerInfo, get_instance_saves, get_instance_screenshots,
+		get_instance_servers,
+	},
+	template::TemplateComponent,
 };
 use nitro_plugin::hook::hooks::{
 	DeleteInstance, DeleteInstanceArg, GetInstanceOutput, GetInstanceOutputArg,
@@ -35,6 +39,7 @@ use crate::{
 	instance::{Instance, tracking::RunningInstanceRegistry},
 	io::paths::Paths,
 	plugin::PluginManager,
+	template::transfer_instance_components,
 };
 
 /// A suggested rate at which to update output from a local instance
@@ -287,6 +292,35 @@ impl Instance {
 		}
 
 		Ok(())
+	}
+
+	/// Copies components from this instance to another instance
+	pub async fn copy_components(
+		&self,
+		components: &[TemplateComponent],
+		dest: &Self,
+		paths: &Paths,
+		plugins: &PluginManager,
+		o: &mut impl NitroOutput,
+	) -> anyhow::Result<()> {
+		let Some(src_dir) = &self.dir else {
+			bail!("Source instance directory does not exist");
+		};
+		let Some(dest_dir) = &dest.dir else {
+			bail!("Destination instance directory does not exist");
+		};
+
+		transfer_instance_components(
+			components,
+			src_dir,
+			dest_dir,
+			&self.config,
+			&dest.config,
+			paths,
+			plugins,
+			o,
+		)
+		.await
 	}
 
 	/// Gets the size of this instance on the disk
