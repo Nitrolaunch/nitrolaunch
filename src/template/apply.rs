@@ -50,7 +50,16 @@ pub async fn apply_templates(
 			.expect("Template should exist from config verification");
 		template.include_components_recursive(&mut all_components, templates);
 	}
-	let all_components: Vec<_> = all_components.into_iter().collect();
+	let all_components: Vec<_> = all_components
+		.into_iter()
+		.filter(|x| {
+			if x.side.is_some() {
+				x.side == instance.config().side
+			} else {
+				true
+			}
+		})
+		.collect();
 
 	// First remove any components that are no longer in the templates
 	let stale_components = inst_lock.get_removed_components(&all_components);
