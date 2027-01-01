@@ -121,6 +121,11 @@ pub enum Command {
         Syntax: nitro include <format> <path>... in <template> from <instance> [merge-mode]\n\
         Repeat <format> <path> for each component. Merge mode applies to all components.")]
 	Include { args: Vec<String> },
+	#[command(about = "Copy components from one instance to another")]
+	#[command(long_about = "Copy components from one instance to another.\n\n\
+        Syntax: nitro copy <format> <path>... from <src> to <dest> [merge-mode]\n\
+        Repeat <format> <path> for each component. Merge mode applies to all components.")]
+	Copy { args: Vec<String> },
 	#[command(about = "Manage configuration")]
 	#[clap(alias = "cfg", alias = "conf")]
 	Config {
@@ -276,7 +281,8 @@ pub async fn run_cli() -> anyhow::Result<()> {
 				instances,
 				copy,
 			} => migrate(format, instances, copy, &mut data).await,
-			Command::Include { args } => template::include(&mut data, args).await,
+			Command::Include { args } => instance::include(&mut data, args).await,
+			Command::Copy { args } => instance::copy(&mut data, args).await,
 			Command::Log { command } => log::run(command, &mut data).await,
 			Command::Try { command } => r#try::run(command, &mut data).await,
 			Command::Version { command } => version::run(command, &mut data).await,

@@ -7,14 +7,15 @@ use clap::Subcommand;
 use color_print::{cprint, cprintln};
 use inquire::Confirm;
 use itertools::Itertools;
+use nitrolaunch::config::Config;
 use nitrolaunch::config::modifications::{ConfigModification, apply_modifications_and_write};
 use nitrolaunch::config_crate::instance::InstanceConfig;
 use nitrolaunch::core::QuickPlayType;
 use nitrolaunch::instance::Instance;
 use nitrolaunch::instance::tracking::RunningInstanceRegistry;
-use nitrolaunch::instance::transfer::load_formats;
 use nitrolaunch::instance::update::InstanceUpdateContext;
 use nitrolaunch::instance::update::manager::UpdateSettings;
+use nitrolaunch::instance_crate::template::{ComponentMergeMode, TemplateComponent};
 use nitrolaunch::io::lock::Lockfile;
 use nitrolaunch::plugin_crate::try_read::LineDecoder;
 use nitrolaunch::shared::id::{InstanceID, TemplateID};
@@ -27,6 +28,7 @@ use nitrolaunch::shared::{NitroIcon, UpdateFacets};
 use nitrolaunch::instance::launch::LaunchSettings;
 use nitrolaunch::shared::lang::translate::TranslationKey;
 use nitrolaunch::shared::{Side, UpdateDepth, output::NitroOutput};
+use nitrolaunch::template::get_format;
 use reqwest::Client;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -36,7 +38,7 @@ use crate::commands::config::edit_temp_file;
 use crate::output::{HYPHEN_POINT, icon, instance_stdout_line};
 use crate::prompt::{
 	pick_instance, pick_instance_id, pick_instances, pick_optional_loader,
-	pick_optional_minecraft_version, pick_optional_side, pick_templates_to_inherit,
+	pick_optional_minecraft_version, pick_optional_side, pick_template, pick_templates_to_inherit,
 };
 use crate::secrets::get_ms_client_id;
 
@@ -682,9 +684,10 @@ async fn import(
 	}
 
 	// Figure out the format
-	let formats = load_formats(&config.plugins, &data.paths, data.output)
-		.await
-		.context("Failed to get available transfer formats")?;
+	let formats =
+		nitrolaunch::instance::transfer::load_formats(&config.plugins, &data.paths, data.output)
+			.await
+			.context("Failed to get available transfer formats")?;
 	let format = if let Some(format) = &format {
 		format
 	} else {
@@ -766,9 +769,10 @@ async fn export(
 	let instance = pick_instance(instance, config)?;
 
 	// Figure out the format
-	let formats = load_formats(&config.plugins, &data.paths, data.output)
-		.await
-		.context("Failed to get available transfer formats")?;
+	let formats =
+		nitrolaunch::instance::transfer::load_formats(&config.plugins, &data.paths, data.output)
+			.await
+			.context("Failed to get available transfer formats")?;
 	let format = if let Some(format) = &format {
 		format
 	} else {
@@ -1107,4 +1111,219 @@ async fn pipe(
 	}
 
 	Ok(())
+}
+
+pub async fn include(data: &mut CmdData<'_>, args: Vec<String>) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let config = data.config.get_mut();
+
+	let args = ComponentArgs::parse(ArgParserMode::Include, args, config)?;
+
+	let instance = config
+		.instances
+		.get(&args.src)
+		.context("Instance does not exist")?;
+	let template = config
+		.templates
+		.get_mut(&args.dest)
+		.context("Template does not exist")?;
+
+	let Some(instance_dir) = instance.dir() else {
+		bail!("Instance does not have a local directory");
+	};
+
+	data.output.start_process();
+	data.output.display(MessageContents::StartProcess(format!(
+		"Including components from instance {} in template {}",
+		args.src, args.dest
+	)));
+
+	let formats = nitrolaunch::template::load_formats(&data.paths, &config.plugins, data.output)
+		.await
+		.context("Failed to load component formats")?;
+
+	for (format, path) in args.paths {
+		let format = get_format(&format, &formats)
+			.with_context(|| format!("Unknown component format: {format}"))?;
+		if let Some(merge_mode) = args.merge_mode {
+			if !format.merge_modes.contains_key(&merge_mode) {
+				bail!(
+					"Format {} does not support merge mode {:?}",
+					format.id,
+					merge_mode
+				);
+			}
+		}
+
+		let component = TemplateComponent {
+			path: path.clone(),
+			format: format.id.clone(),
+			plugin: format.plugin.clone(),
+			name: None,
+			hash: String::new(),
+			merge_mode: args.merge_mode,
+			side: None,
+		};
+
+		template
+			.include(
+				&component,
+				&format,
+				instance_dir,
+				instance.config(),
+				&data.paths,
+				&config.plugins,
+				data.output,
+			)
+			.await
+			.with_context(|| format!("Failed to include component {component:?}"))?;
+	}
+
+	data.output.display(MessageContents::Success(
+		"Components included successfully".into(),
+	));
+	data.output.end_process();
+
+	Ok(())
+}
+
+pub async fn copy(data: &mut CmdData<'_>, args: Vec<String>) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let config = data.config.get_mut();
+
+	let args = ComponentArgs::parse(ArgParserMode::Copy, args, config)?;
+
+	let src = config
+		.instances
+		.get(&args.src)
+		.context("Source instance does not exist")?;
+	let dest = config
+		.instances
+		.get(&args.dest)
+		.context("Destination instance does not exist")?;
+
+	data.output.start_process();
+	data.output.display(MessageContents::StartProcess(format!(
+		"Copying components from instance {} to instance {}",
+		args.src, args.dest
+	)));
+
+	let formats = nitrolaunch::template::load_formats(&data.paths, &config.plugins, data.output)
+		.await
+		.context("Failed to load component formats")?;
+
+	let mut components = Vec::new();
+	for (format, path) in args.paths {
+		let format = get_format(&format, &formats)
+			.with_context(|| format!("Unknown component format: {format}"))?;
+		if let Some(merge_mode) = args.merge_mode {
+			if !format.merge_modes.contains_key(&merge_mode) {
+				bail!(
+					"Format {} does not support merge mode {:?}",
+					format.id,
+					merge_mode
+				);
+			}
+		}
+
+		let component = TemplateComponent {
+			path: path.clone(),
+			format: format.id.clone(),
+			plugin: format.plugin.clone(),
+			name: None,
+			hash: String::new(),
+			merge_mode: args.merge_mode,
+			side: None,
+		};
+
+		components.push(component);
+	}
+
+	src.copy_components(&components, dest, &data.paths, &config.plugins, data.output)
+		.await?;
+
+	data.output.display(MessageContents::Success(
+		"Components included successfully".into(),
+	));
+	data.output.end_process();
+
+	Ok(())
+}
+
+struct ComponentArgs {
+	/// (format, path)
+	paths: Vec<(String, String)>,
+	src: InstanceID,
+	dest: InstanceID,
+	merge_mode: Option<ComponentMergeMode>,
+}
+
+impl ComponentArgs {
+	fn parse(mode: ArgParserMode, args: Vec<String>, config: &Config) -> anyhow::Result<Self> {
+		let mut state = ArgParserState::Format;
+		let mut paths = Vec::new();
+		let mut src = None;
+		let mut dest = None;
+		let mut merge_mode = None;
+		for arg in args {
+			match state {
+				ArgParserState::Format => match arg.as_str() {
+					"in" if mode == ArgParserMode::Include => state = ArgParserState::Destination,
+					"to" if mode == ArgParserMode::Copy => state = ArgParserState::Destination,
+					"from" => state = ArgParserState::Source,
+					"under" => merge_mode = Some(ComponentMergeMode::MergeUnder),
+					"over" => merge_mode = Some(ComponentMergeMode::MergeOver),
+					"replace" => merge_mode = Some(ComponentMergeMode::Replace),
+					"skip" => merge_mode = Some(ComponentMergeMode::Skip),
+					"append" => merge_mode = Some(ComponentMergeMode::Append),
+					"prepend" => merge_mode = Some(ComponentMergeMode::Prepend),
+					_ => state = ArgParserState::Path(arg),
+				},
+				ArgParserState::Path(format) => {
+					paths.push((format, arg));
+					state = ArgParserState::Format;
+				}
+				ArgParserState::Source => {
+					src = Some(arg);
+					state = ArgParserState::Format;
+				}
+				ArgParserState::Destination => {
+					dest = Some(arg);
+					state = ArgParserState::Format;
+				}
+			}
+		}
+
+		if paths.is_empty() {
+			bail!(
+				"No components specified. Use the syntax: <format> <path>... in <template> from <instance>"
+			);
+		}
+
+		let src = pick_instance(src, config)?;
+		let dest = match mode {
+			ArgParserMode::Include => pick_template(dest, config)?,
+			ArgParserMode::Copy => pick_instance(dest, config)?,
+		};
+		Ok(Self {
+			paths,
+			src,
+			dest,
+			merge_mode,
+		})
+	}
+}
+
+#[derive(PartialEq)]
+enum ArgParserMode {
+	Include,
+	Copy,
+}
+
+/// What the arg parser is looking for next
+enum ArgParserState {
+	Format,
+	Path(String),
+	Source,
+	Destination,
 }
