@@ -56,6 +56,12 @@ pub enum InstanceSubcommand {
 	},
 	#[command(about = "Print useful information about an instance")]
 	Info { instance: Option<String> },
+	#[command(about = "Create a new instance")]
+	Add {
+		/// A plugin to create this instance with. Not all plugins support creating instances.
+		#[arg(short, long)]
+		plugin: Option<String>,
+	},
 	#[command(about = "Launch instances to play the game")]
 	Launch {
 		/// An optional account to choose when launching
@@ -93,12 +99,6 @@ pub enum InstanceSubcommand {
 		groups: Vec<String>,
 		/// The instances to update
 		instances: Vec<String>,
-	},
-	#[command(about = "Easily create a new instance")]
-	Add {
-		/// A plugin to create this instance with. Not all plugins support instances.
-		#[arg(short, long)]
-		plugin: Option<String>,
 	},
 	#[command(about = "Delete an instance and its files forever")]
 	Delete {
@@ -580,12 +580,33 @@ async fn update(
 
 async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<()> {
 	data.ensure_config(true).await?;
-	let config = data.config.get();
 	let mut raw_config = data.get_raw_config()?;
 
 	// Build the instance
 	let id = pick_instance_id()?;
+	let instance_config = prompt_instance_config(data, plugin).await?;
 
+	apply_modifications_and_write(
+		&mut raw_config,
+		vec![ConfigModification::AddInstance(id, instance_config)],
+		&data.paths,
+		&data.config.get().plugins,
+		data.output,
+	)
+	.await
+	.context("Failed to write modified config")?;
+
+	data.output
+		.display(MessageContents::Success("Instance added".into()));
+
+	Ok(())
+}
+
+pub async fn prompt_instance_config(
+	data: &mut CmdData<'_>,
+	plugin: Option<String>,
+) -> anyhow::Result<InstanceConfig> {
+	let config = data.config.get();
 	let side = pick_side(None)?;
 
 	let client = Client::new();
@@ -618,20 +639,7 @@ async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<(
 		..Default::default()
 	};
 
-	apply_modifications_and_write(
-		&mut raw_config,
-		vec![ConfigModification::AddInstance(id, instance_config)],
-		&data.paths,
-		&data.config.get().plugins,
-		data.output,
-	)
-	.await
-	.context("Failed to write modified config")?;
-
-	data.output
-		.display(MessageContents::Success("Instance added".into()));
-
-	Ok(())
+	Ok(instance_config)
 }
 
 async fn import(
