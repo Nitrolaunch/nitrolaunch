@@ -1,7 +1,4 @@
-use std::{
-	cmp::Reverse,
-	collections::{HashMap, HashSet},
-};
+use std::{cmp::Reverse, collections::HashMap};
 
 use anyhow::{Context, bail};
 use nitro_instance::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode};
@@ -43,7 +40,7 @@ pub async fn apply_templates(
 	let storage_dir = paths.internal.join("components");
 	let _ = std::fs::create_dir_all(&storage_dir);
 
-	let mut all_components = HashSet::new();
+	let mut all_components = Vec::new();
 	for template in instance.config().from.iter() {
 		let template = templates
 			.get(&TemplateID::from(template.clone()))

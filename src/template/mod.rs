@@ -1,5 +1,5 @@
 use std::{
-	collections::{HashMap, HashSet},
+	collections::HashMap,
 	path::{Path, PathBuf},
 };
 
@@ -144,22 +144,28 @@ impl Template {
 	}
 
 	/// Adds components from this template to the provided set
-	pub fn include_components(&self, components: &mut HashSet<TemplateComponent>) {
-		components.extend(self.data.components.iter().cloned());
+	pub fn include_components(&self, components: &mut Vec<TemplateComponent>) {
+		for component in &self.data.components {
+			if let Some(pos) = components.iter().position(|x| x == component) {
+				components[pos] = component.clone();
+			} else {
+				components.push(component.clone());
+			}
+		}
 	}
 
 	/// Recursively adds components from this template and its parent templates to the provided set
 	pub fn include_components_recursive(
 		&self,
-		components: &mut HashSet<TemplateComponent>,
+		components: &mut Vec<TemplateComponent>,
 		templates: &HashMap<TemplateID, Template>,
 	) {
-		self.include_components(components);
 		for template_id in self.data.config.instance.from.iter() {
 			if let Some(template) = templates.get(&TemplateID::from(template_id.clone())) {
 				template.include_components_recursive(components, templates);
 			}
 		}
+		self.include_components(components);
 	}
 
 	/// Includes a component from an instance in the template
