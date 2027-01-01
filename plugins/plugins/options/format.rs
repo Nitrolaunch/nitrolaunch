@@ -405,8 +405,8 @@ impl ComponentFormatImpl for OptionFormat {
 	type Data = Value;
 	const DEFAULT_MERGE_MODE: ComponentMergeMode = ComponentMergeMode::MergeUnder;
 
-	async fn hash_data(&mut self, data: &Self::Data) -> String {
-		hex::encode(hash_json(data))
+	async fn hash_data(&mut self, data: &Self::Data) -> anyhow::Result<String> {
+		Ok(hex::encode(hash_json(data)))
 	}
 
 	fn check_path(&self, path: &str) -> anyhow::Result<()> {
@@ -723,7 +723,7 @@ impl ComponentFormatImpl for OptionFormat {
 	) -> anyhow::Result<TemplateComponent> {
 		self.check_path(&component.path)?;
 		if let Some(data) = self.read_instance(&component.path, instance_dir).await? {
-			let hash = self.hash_data(&data).await;
+			let hash = self.hash_data(&data).await?;
 			self.write_storage(&hash, &data, storage_dir).await?;
 			Ok(TemplateComponent {
 				hash,

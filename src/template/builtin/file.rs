@@ -4,6 +4,7 @@ use std::{
 	fs::File,
 	io::{BufRead, BufReader, BufWriter, Write},
 	path::{Path, PathBuf},
+	sync::Arc,
 };
 
 use anyhow::{Context, bail};
@@ -58,13 +59,21 @@ static EDITABLE_FILES: &[&str] = &[
 
 #[derive(Clone)]
 pub enum FileComponentData {
-	Directory(DirectoryData),
+	Directory(InstanceDirectoryData),
+	Index(StoredDirectoryData),
 	File(FileData),
 }
 
 #[derive(Clone)]
-pub struct DirectoryData {
-	source: DirectorySource,
+pub struct InstanceDirectoryData {
+	path: PathBuf,
+	index: Arc<tokio::sync::OnceCell<DirectoryIndex>>,
+	hash: Arc<tokio::sync::OnceCell<String>>,
+}
+
+#[derive(Clone)]
+pub struct StoredDirectoryData {
+	storage_dir: PathBuf,
 	index: DirectoryIndex,
 	pending_files: BTreeMap<PathBuf, Vec<u8>>,
 	hash: String,
@@ -80,7 +89,7 @@ pub enum DirectorySource {
 pub struct FileData {
 	source: PathBuf,
 	contents: Option<Vec<u8>>,
-	hash: String,
+	hash: Arc<tokio::sync::OnceCell<String>>,
 }
 
 pub struct FileFormat;
@@ -99,10 +108,30 @@ impl ComponentFormatImpl for FileFormat {
 		Ok(())
 	}
 
-	async fn hash_data(&mut self, data: &Self::Data) -> String {
+	async fn hash_data(&mut self, data: &Self::Data) -> anyhow::Result<String> {
 		match data {
-			FileComponentData::Directory(data) => data.hash.clone(),
-			FileComponentData::File(data) => data.hash.clone(),
+			FileComponentData::Directory(data) => {
+				let hash = data
+					.hash
+					.get_or_try_init(|| async {
+						let index = self.instance_index(data).await?;
+						Ok::<_, anyhow::Error>(hex::encode(index.hash()))
+					})
+					.await?;
+				Ok(hash.clone())
+			}
+			FileComponentData::Index(data) => Ok(data.hash.clone()),
+			FileComponentData::File(data) => {
+				let hash = data
+					.hash
+					.get_or_try_init(|| async {
+						let path = data.source.clone();
+						let hash = tokio::task::spawn_blocking(move || hash_file(&path)).await??;
+						Ok::<_, anyhow::Error>(hex::encode(hash))
+					})
+					.await?;
+				Ok(hash.clone())
+			}
 		}
 	}
 
@@ -119,24 +148,16 @@ impl ComponentFormatImpl for FileFormat {
 
 		let metadata = tokio::fs::metadata(&path).await?;
 		if metadata.is_dir() {
-			let index_path = path.clone();
-			let index =
-				tokio::task::spawn_blocking(move || DirectoryIndex::from_directory(&index_path))
-					.await??;
-			let hash = hex::encode(index.hash());
-			Ok(Some(FileComponentData::Directory(DirectoryData {
-				source: DirectorySource::Path(path),
-				index,
-				pending_files: BTreeMap::new(),
-				hash,
+			Ok(Some(FileComponentData::Directory(InstanceDirectoryData {
+				path,
+				index: Arc::new(tokio::sync::OnceCell::new()),
+				hash: Arc::new(tokio::sync::OnceCell::new()),
 			})))
 		} else if metadata.is_file() {
-			let hash_path = path.clone();
-			let hash = tokio::task::spawn_blocking(move || hash_file(&hash_path)).await??;
 			Ok(Some(FileComponentData::File(FileData {
 				source: path,
 				contents: None,
-				hash: hex::encode(hash),
+				hash: Arc::new(tokio::sync::OnceCell::new()),
 			})))
 		} else {
 			Ok(None)
@@ -161,7 +182,23 @@ impl ComponentFormatImpl for FileFormat {
 				}
 			}
 			FileComponentData::Directory(data) => {
-				write_directory_instance(data, &destination).await?;
+				let index = self.instance_index(data).await?;
+				write_directory_instance(
+					index,
+					&DirectorySource::Path(data.path.clone()),
+					&BTreeMap::new(),
+					&destination,
+				)
+				.await?;
+			}
+			FileComponentData::Index(data) => {
+				write_directory_instance(
+					&data.index,
+					&DirectorySource::Storage(data.storage_dir.clone()),
+					&data.pending_files,
+					&destination,
+				)
+				.await?;
 			}
 		}
 		Ok(())
@@ -177,7 +214,7 @@ impl ComponentFormatImpl for FileFormat {
 			return Ok(Some(FileComponentData::File(FileData {
 				source: file_path,
 				contents: None,
-				hash: hash.to_owned(),
+				hash: Arc::new(tokio::sync::OnceCell::from(hash.to_owned())),
 			})));
 		}
 
@@ -188,8 +225,8 @@ impl ComponentFormatImpl for FileFormat {
 				move || DirectoryIndex::read(&directory_path)
 			})
 			.await??;
-			return Ok(Some(FileComponentData::Directory(DirectoryData {
-				source: DirectorySource::Storage(storage_dir.to_path_buf()),
+			return Ok(Some(FileComponentData::Index(StoredDirectoryData {
+				storage_dir: storage_dir.to_path_buf(),
 				index,
 				pending_files: BTreeMap::new(),
 				hash: hash.to_owned(),
@@ -218,7 +255,25 @@ impl ComponentFormatImpl for FileFormat {
 				}
 			}
 			FileComponentData::Directory(data) => {
-				write_directory_storage(data, hash, storage_dir).await?;
+				let index = self.instance_index(data).await?;
+				write_directory_storage(
+					index,
+					&DirectorySource::Path(data.path.clone()),
+					&BTreeMap::new(),
+					hash,
+					storage_dir,
+				)
+				.await?;
+			}
+			FileComponentData::Index(data) => {
+				write_directory_storage(
+					&data.index,
+					&DirectorySource::Storage(data.storage_dir.clone()),
+					&data.pending_files,
+					hash,
+					storage_dir,
+				)
+				.await?;
 			}
 		}
 		Ok(())
@@ -260,12 +315,9 @@ impl ComponentFormatImpl for FileFormat {
 	}
 
 	async fn remove_subpath(&mut self, data: &mut Self::Data, subpath: &str) -> anyhow::Result<()> {
-		let FileComponentData::Directory(data) = data else {
+		let FileComponentData::Index(data) = data else {
 			bail!("Cannot remove a subpath from a file component");
 		};
-		if matches!(&data.source, DirectorySource::Path(_)) {
-			bail!("Cannot remove a subpath from an instance directory");
-		}
 
 		let subpath = relative_subpath(Some(subpath))?;
 		if subpath.as_os_str().is_empty() {
@@ -298,6 +350,9 @@ impl ComponentFormatImpl for FileFormat {
 				Ok(ComponentContents::Text(String::from_utf8(contents)?))
 			}
 			FileComponentData::Directory(data) => {
+				contents_from_instance_directory(&data.path, subpath)
+			}
+			FileComponentData::Index(data) => {
 				let subpath = relative_subpath(Some(subpath))?;
 				let index = &data.index;
 				if subpath.as_os_str().is_empty() || index.directories.contains(&subpath) {
@@ -307,7 +362,7 @@ impl ComponentFormatImpl for FileFormat {
 						contents.clone(),
 					)?))
 				} else if let Some(hash) = index.files.get(&subpath) {
-					let file_path = directory_file_path(data, &subpath, hash)?;
+					let file_path = storage_path(hash, &data.storage_dir, false)?;
 					Ok(ComponentContents::Text(String::from_utf8(std::fs::read(
 						file_path,
 					)?)?))
@@ -330,13 +385,15 @@ impl ComponentFormatImpl for FileFormat {
 					bail!("File components do not have subpaths");
 				}
 				let contents = contents.into_bytes();
-				data.hash = hex::encode(blake3::hash(&contents).as_bytes());
+				data.hash = Arc::new(tokio::sync::OnceCell::from(hex::encode(
+					blake3::hash(&contents).as_bytes(),
+				)));
 				data.contents = Some(contents);
 			}
-			FileComponentData::Directory(data) => {
-				if matches!(&data.source, DirectorySource::Path(_)) {
-					bail!("Instance directories cannot be edited as text");
-				}
+			FileComponentData::Directory(..) => {
+				bail!("Instance directories cannot be edited as text");
+			}
+			FileComponentData::Index(data) => {
 				let subpath = relative_subpath(Some(subpath))?;
 				if subpath.as_os_str().is_empty() {
 					bail!("A directory component cannot be edited as text");
@@ -369,10 +426,48 @@ impl ComponentFormatImpl for FileFormat {
 		subcomponent: &'c Subcomponent<'c, Self::Data>,
 		populate_contents: bool,
 	) -> anyhow::Result<Vec<Subcomponent<'c, Self::Data>>> {
-		let Some(FileComponentData::Directory(data)) = subcomponent.data.as_deref() else {
-			return Ok(Vec::new());
+		match subcomponent.data.as_deref() {
+			Some(FileComponentData::Directory(data)) => {
+				self.instance_directory_children(
+					data,
+					&subcomponent.component.info.path,
+					populate_contents,
+				)
+				.await
+			}
+			Some(FileComponentData::Index(data)) => self.directory_index_children(
+				&data.index,
+				&data.storage_dir,
+				&data.pending_files,
+				&subcomponent.component.info.path,
+				populate_contents,
+			),
+			_ => Ok(Vec::new()),
+		}
+	}
+
+	async fn discover(
+		&self,
+		path: &str,
+		instance_dir: &Path,
+	) -> anyhow::Result<Vec<DiscoveredComponent>> {
+		self.check_path(path)?;
+		let full_path = instance_dir.join(path);
+		let metadata = match tokio::fs::metadata(&full_path).await {
+			Ok(metadata) => metadata,
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+			Err(error) => return Err(error.into()),
 		};
-		self.directory_children(data, &subcomponent.component.info.path, populate_contents)
+		if !metadata.is_dir() {
+			return Ok(Vec::new());
+		}
+		let data = InstanceDirectoryData {
+			path: full_path,
+			index: Arc::new(tokio::sync::OnceCell::new()),
+			hash: Arc::new(tokio::sync::OnceCell::new()),
+		};
+		let children = self.instance_directory_children(&data, path, false).await?;
+		Ok(children.into_iter().map(|child| child.component).collect())
 	}
 
 	async fn exists_in_instance(&self, path: &str, instance_dir: &Path) -> anyhow::Result<bool> {
@@ -388,24 +483,73 @@ impl ComponentFormatImpl for FileFormat {
 				ComponentMergeMode::Skip | ComponentMergeMode::MergeUnder
 			),
 			FileComponentData::Directory(..) => !matches!(merge_mode, ComponentMergeMode::Skip),
+			FileComponentData::Index(..) => !matches!(merge_mode, ComponentMergeMode::Skip),
 		}
 	}
 }
 
 impl FileFormat {
-	fn directory_children<'c>(
+	async fn instance_index<'a>(
 		&self,
-		data: &DirectoryData,
+		data: &'a InstanceDirectoryData,
+	) -> anyhow::Result<&'a DirectoryIndex> {
+		Ok(data
+			.index
+			.get_or_try_init(|| async {
+				let path = data.path.clone();
+				tokio::task::spawn_blocking(move || DirectoryIndex::from_directory(&path)).await?
+			})
+			.await?)
+	}
+
+	async fn instance_directory_children<'c>(
+		&self,
+		data: &InstanceDirectoryData,
 		parent_path: &str,
 		populate_contents: bool,
 	) -> anyhow::Result<Vec<Subcomponent<'c, FileComponentData>>> {
-		self.directory_index_children(&data.index, &data.source, parent_path, populate_contents)
+		let mut entries = tokio::fs::read_dir(&data.path).await?;
+		let mut children = Vec::new();
+		while let Some(entry) = entries.next_entry().await? {
+			let file_type = entry.file_type().await?;
+			if file_type.is_symlink() {
+				continue;
+			}
+			let name = entry.file_name().to_string_lossy().into_owned();
+			let is_directory = file_type.is_dir();
+			let child_path = Path::new(parent_path).join(&name);
+			let child_data = if is_directory {
+				FileComponentData::Directory(InstanceDirectoryData {
+					path: entry.path(),
+					index: Arc::new(tokio::sync::OnceCell::new()),
+					hash: Arc::new(tokio::sync::OnceCell::new()),
+				})
+			} else {
+				FileComponentData::File(FileData {
+					source: entry.path(),
+					contents: None,
+					hash: Arc::new(tokio::sync::OnceCell::new()),
+				})
+			};
+			children.push(Subcomponent {
+				component: discovered_component(&child_path.to_string_lossy(), &name, is_directory),
+				data: populate_contents.then_some(Cow::Owned(child_data)),
+			});
+		}
+		children.sort_by_key(|child| {
+			(
+				!child.component.has_children,
+				child.component.info.name.clone(),
+			)
+		});
+		Ok(children)
 	}
 
 	fn directory_index_children<'c>(
 		&self,
 		index: &DirectoryIndex,
-		source: &DirectorySource,
+		storage_dir: &Path,
+		pending_files: &BTreeMap<PathBuf, Vec<u8>>,
 		parent_path: &str,
 		populate_contents: bool,
 	) -> anyhow::Result<Vec<Subcomponent<'c, FileComponentData>>> {
@@ -421,41 +565,34 @@ impl FileFormat {
 			let child_path = Path::new(parent_path).join(&entry);
 			let child_path_string = child_path.to_string_lossy().into_owned();
 			let is_directory = index.directories.contains(&entry);
-			let has_children = is_directory && !index.children(&entry).is_empty();
-
 			let child_data = if is_directory {
 				let child_index = index.subtree(&entry);
-				let child_source = match source {
-					DirectorySource::Path(path) => DirectorySource::Path(path.join(&entry)),
-					DirectorySource::Storage(path) => DirectorySource::Storage(path.clone()),
-				};
-				FileComponentData::Directory(DirectoryData {
+				let child_pending_files = pending_files
+					.iter()
+					.filter_map(|(path, contents)| {
+						path.strip_prefix(&entry)
+							.ok()
+							.map(|relative| (relative.to_owned(), contents.clone()))
+					})
+					.collect();
+				FileComponentData::Index(StoredDirectoryData {
+					storage_dir: storage_dir.to_path_buf(),
 					hash: hex::encode(child_index.hash()),
 					index: child_index,
-					pending_files: BTreeMap::new(),
-					source: child_source,
+					pending_files: child_pending_files,
 				})
 			} else {
 				let hash = index.files.get(&entry).context("Indexed file is missing")?;
-				let file_path = match source {
-					DirectorySource::Path(path) => path.join(&entry),
-					DirectorySource::Storage(storage_dir) => {
-						storage_path(hash, storage_dir, false)?
-					}
-				};
+				let file_path = storage_path(hash, storage_dir, false)?;
 				FileComponentData::File(FileData {
 					source: file_path,
 					contents: None,
-					hash: hash.clone(),
+					hash: Arc::new(tokio::sync::OnceCell::from(hash.clone())),
 				})
 			};
 
 			children.push(Subcomponent {
-				component: DiscoveredComponent {
-					info: component_info(&child_path_string, Some(&name), is_directory, None),
-					has_children,
-					is_usable: !is_directory,
-				},
+				component: discovered_component(&child_path_string, &name, is_directory),
 				data: populate_contents.then_some(Cow::Owned(child_data)),
 			});
 		}
@@ -572,6 +709,58 @@ fn component_info(
 	}
 }
 
+fn discovered_component(path: &str, name: &str, is_directory: bool) -> DiscoveredComponent {
+	DiscoveredComponent {
+		info: component_info(path, Some(name), is_directory, None),
+		has_children: is_directory,
+		is_usable: !is_directory,
+	}
+}
+
+fn contents_from_instance_directory(
+	directory: &Path,
+	subpath: &str,
+) -> anyhow::Result<ComponentContents> {
+	let subpath = relative_subpath(Some(subpath))?;
+	let path = directory.join(&subpath);
+	let metadata = std::fs::symlink_metadata(&path)?;
+	if metadata.file_type().is_symlink() {
+		bail!("Symbolic links are not valid file components");
+	}
+	if metadata.is_dir() {
+		let mut contents = Vec::new();
+		for entry in std::fs::read_dir(&path)? {
+			let entry = entry?;
+			let file_type = entry.file_type()?;
+			if file_type.is_symlink() || (!file_type.is_dir() && !file_type.is_file()) {
+				continue;
+			}
+			let name = entry.file_name().to_string_lossy().into_owned();
+			let display_path = subpath.join(&name);
+			contents.push((
+				file_type.is_dir(),
+				name.clone(),
+				component_info(
+					&display_path.to_string_lossy(),
+					Some(&name),
+					file_type.is_dir(),
+					None,
+				),
+			));
+		}
+		contents.sort_by_key(|(is_directory, name, _)| (!*is_directory, name.clone()));
+		Ok(ComponentContents::Explore(
+			contents.into_iter().map(|(_, _, info)| info).collect(),
+		))
+	} else if metadata.is_file() {
+		Ok(ComponentContents::Text(String::from_utf8(std::fs::read(
+			path,
+		)?)?))
+	} else {
+		bail!("Component subpath does not exist")
+	}
+}
+
 fn load_file_contents(data: &FileData) -> anyhow::Result<Vec<u8>> {
 	if let Some(contents) = &data.contents {
 		Ok(contents.clone())
@@ -601,63 +790,70 @@ fn validate_index_path(path: &Path) -> anyhow::Result<()> {
 }
 
 fn directory_file_path(
-	data: &DirectoryData,
+	source: &DirectorySource,
 	subpath: &Path,
 	hash: &str,
 ) -> anyhow::Result<PathBuf> {
-	match &data.source {
+	match source {
 		DirectorySource::Path(path) => Ok(path.join(subpath)),
 		DirectorySource::Storage(storage_dir) => storage_path(hash, storage_dir, false),
 	}
 }
 
-async fn write_directory_instance(data: &DirectoryData, destination: &Path) -> anyhow::Result<()> {
-	data.index.validate()?;
+async fn write_directory_instance(
+	index: &DirectoryIndex,
+	source: &DirectorySource,
+	pending_files: &BTreeMap<PathBuf, Vec<u8>>,
+	destination: &Path,
+) -> anyhow::Result<()> {
+	index.validate()?;
 	tokio::fs::create_dir_all(destination).await?;
-	for directory in &data.index.directories {
+	for directory in &index.directories {
 		tokio::fs::create_dir_all(destination.join(directory)).await?;
 	}
-	for (subpath, hash) in &data.index.files {
+	for (subpath, hash) in &index.files {
 		let target = destination.join(subpath);
 		create_leading_dirs_async(&target).await?;
-		if let Some(contents) = data.pending_files.get(subpath) {
+		if let Some(contents) = pending_files.get(subpath) {
 			tokio::fs::write(target, contents).await?;
 			continue;
 		}
-		let source = directory_file_path(data, subpath, hash)?;
-		if source != target {
-			tokio::fs::copy(source, target).await?;
+		let file_source = directory_file_path(source, subpath, hash)?;
+		if file_source != target {
+			tokio::fs::copy(file_source, target).await?;
 		}
 	}
 	Ok(())
 }
 
 async fn write_directory_storage(
-	data: &DirectoryData,
+	index: &DirectoryIndex,
+	source: &DirectorySource,
+	pending_files: &BTreeMap<PathBuf, Vec<u8>>,
 	hash: &str,
 	storage_dir: &Path,
 ) -> anyhow::Result<()> {
-	data.index.validate()?;
-	for (subpath, file_hash) in &data.index.files {
+	index.validate()?;
+	for (subpath, file_hash) in &index.files {
 		let destination = storage_path(file_hash, storage_dir, false)?;
 		if tokio::fs::try_exists(&destination).await? {
 			continue;
 		}
 		create_leading_dirs_async(&destination).await?;
-		if let Some(contents) = data.pending_files.get(subpath) {
+		if let Some(contents) = pending_files.get(subpath) {
 			tokio::fs::write(destination, contents).await?;
 			continue;
 		}
-		let source = directory_file_path(data, subpath, file_hash)?;
-		if source != destination {
-			tokio::fs::copy(source, destination).await?;
+		let file_source = directory_file_path(source, subpath, file_hash)?;
+		if file_source != destination {
+			tokio::fs::copy(file_source, destination).await?;
 		}
 	}
 
 	let destination = storage_path(hash, storage_dir, true)?;
 	if !tokio::fs::try_exists(&destination).await? {
 		create_leading_dirs_async(&destination).await?;
-		let index = data.index.clone();
+		let index = index.clone();
 		tokio::task::spawn_blocking(move || index.write(&destination)).await??;
 	}
 	Ok(())
@@ -739,14 +935,10 @@ impl DirectoryIndex {
 			let line = line?;
 			if let Some((subpath, hash)) = line.split_once(':') {
 				let subpath = PathBuf::from(subpath);
-				if files.insert(subpath, hash.to_owned()).is_some() {
-					bail!("Duplicate file path in directory index");
-				}
+				files.insert(subpath, hash.to_owned());
 			} else {
 				let directory = PathBuf::from(line);
-				if !directories.insert(directory) {
-					bail!("Duplicate directory path in directory index");
-				}
+				directories.insert(directory);
 			}
 		}
 		let index = Self { files, directories };
