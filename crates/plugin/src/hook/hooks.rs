@@ -1478,8 +1478,10 @@ def_hook!(
 /// Argument for the ApplyComponents hook
 #[derive(Serialize, Deserialize)]
 pub struct ApplyComponentsArg {
-	/// The instance's configuration
-	pub config: InstanceConfig,
+	/// The configuration of the source instance, if applicable
+	pub src_config: InstanceConfig,
+	/// The configuration of the destination instance, if applicable
+	pub dest_config: InstanceConfig,
 	/// The components to apply
 	pub components: Vec<TemplateComponent>,
 	/// The source directory, either the blob storage directory or instance directory
@@ -1525,8 +1527,8 @@ pub struct RemoveComponentsArg {
 	pub target_dir: String,
 	/// The blob storage directory for components
 	pub storage_dir: String,
-	/// Whether we are removing stored or applied components
-	pub apply_mode: ComponentApplyMode,
+	/// Whether we are removing stored or instance components
+	pub location: ComponentLocation,
 }
 
 /// Result from the RemoveComponents hook

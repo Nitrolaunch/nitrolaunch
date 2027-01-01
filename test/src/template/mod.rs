@@ -19,7 +19,7 @@ pub use file::{
 	file_component_hash_is_stable, file_merge_over_existing, file_merge_over_missing,
 	file_merge_under_existing, file_merge_under_missing, file_remove_empty_hash,
 	file_replace_existing, file_replace_missing, file_skip_existing, file_skip_missing,
-	remove_stored_file_component_subpath,
+	file_transfer_instance, remove_stored_file_component_subpath,
 };
 pub use json::{
 	edit_instance_json_component, edit_stored_json_component,
@@ -29,5 +29,6 @@ pub use json::{
 	json_merge_under_missing, json_merge_under_removes_missing_nested_selection,
 	json_remove_empty_hash, json_replace_existing, json_replace_missing,
 	json_replace_removal_preserves_user_edits, json_replace_restores_null_pretemplate,
-	json_skip_existing, json_skip_missing, remove_stored_json_component_subpath,
+	json_skip_existing, json_skip_missing, json_transfer_instance,
+	remove_stored_json_component_subpath,
 };

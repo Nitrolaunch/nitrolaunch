@@ -1,6 +1,7 @@
 use std::{cmp::Reverse, collections::HashMap};
 
 use anyhow::{Context, bail};
+use nitro_config::instance::InstanceConfig;
 use nitro_instance::template::{ComponentApplyMode, ComponentLocation, ComponentMergeMode};
 use nitro_plugin::hook::hooks::{
 	ApplyComponents, ApplyComponentsArg, RemoveComponents, RemoveComponentsArg,
@@ -93,7 +94,7 @@ pub async fn apply_templates(
 		pretemplate_components: pretemplate_components.clone(),
 		target_dir: instance_dir.to_string_lossy().to_string(),
 		storage_dir: storage_dir.to_string_lossy().to_string(),
-		apply_mode: ComponentApplyMode::Restore,
+		location: ComponentLocation::Instance,
 	};
 	if let Ok(mut results) = plugins.call_hook(RemoveComponents, &arg, paths, o).await {
 		while let Some(result) = results.next() {
@@ -154,7 +155,8 @@ pub async fn apply_templates(
 		}
 	}
 	let arg = ApplyComponentsArg {
-		config: instance_config.clone(),
+		src_config: InstanceConfig::default(),
+		dest_config: instance_config,
 		components: plugin_components,
 		source_dir: storage_dir.to_string_lossy().to_string(),
 		target_dir: instance_dir.to_string_lossy().to_string(),

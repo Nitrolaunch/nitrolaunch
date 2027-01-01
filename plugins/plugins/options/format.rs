@@ -116,53 +116,66 @@ struct OptionSection {
 }
 
 pub struct OptionFormat {
-	side: Side,
-	version_info: VersionInfo,
+	src_side: Side,
+	dest_side: Side,
+	src_version_info: VersionInfo,
+	dest_version_info: VersionInfo,
 	data_version: i32,
 }
 
 impl OptionFormat {
-	pub fn new(side: Side, version_info: VersionInfo, data_version: i32) -> Self {
+	pub fn new(
+		src_side: Side,
+		dest_side: Side,
+		src_version_info: VersionInfo,
+		dest_version_info: VersionInfo,
+		data_version: i32,
+	) -> Self {
 		Self {
-			side,
-			version_info,
+			src_side,
+			dest_side,
+			src_version_info,
+			dest_version_info,
 			data_version,
 		}
 	}
 
-	fn sections(&self) -> &'static [OptionSection] {
-		match self.side {
+	fn sections(&self, side: Side) -> &'static [OptionSection] {
+		match side {
 			Side::Client => CLIENT_SECTIONS,
 			Side::Server => SERVER_SECTIONS,
 		}
 	}
 
-	fn section(&self, id: &str) -> Option<&'static OptionSection> {
-		self.sections().iter().find(|section| section.id == id)
+	fn section(&self, id: &str, side: Side) -> Option<&'static OptionSection> {
+		self.sections(side).iter().find(|section| section.id == id)
 	}
 
 	fn section_definitions(
 		&self,
 		section: &OptionSection,
+		side: Side,
 	) -> Vec<&'static nitro_options::definition::OptionDefinition> {
-		get_section_definitions(get_definitions(self.side), section.id)
+		get_section_definitions(get_definitions(side), section.id)
 	}
 
 	fn option_definition(
 		&self,
 		path: &str,
+		side: Side,
 	) -> Option<&'static nitro_options::definition::OptionDefinition> {
 		let (section_id, option_id) = path.split_once('/')?;
-		self.section(section_id)?;
-		let definitions = get_definitions(self.side);
+		self.section(section_id, side)?;
+		let definitions = get_definitions(side);
 		get_definition(definitions, &format!("{section_id}.{option_id}"))
 	}
 
 	fn root_option_definition(
 		&self,
 		id: &str,
+		side: Side,
 	) -> Option<&'static nitro_options::definition::OptionDefinition> {
-		get_definition(get_definitions(self.side), id)
+		get_definition(get_definitions(side), id)
 			.filter(|definition| definition.control.section.is_none())
 	}
 
@@ -178,11 +191,16 @@ impl OptionFormat {
 			.unwrap_or(&definition.control.id)
 	}
 
-	fn section_data(&self, section: &OptionSection, keys: &HashMap<String, String>) -> Value {
+	fn section_data(
+		&self,
+		section: &OptionSection,
+		keys: &HashMap<String, String>,
+		side: Side,
+		version_info: &VersionInfo,
+	) -> Value {
 		let mut values = serde_json::Map::new();
-		for definition in self.section_definitions(section) {
-			if let Some(value) =
-				opt_for_value(definition.read_from_keys(keys, self.side, &self.version_info))
+		for definition in self.section_definitions(section, side) {
+			if let Some(value) = opt_for_value(definition.read_from_keys(keys, side, version_info))
 			{
 				values.insert(self.option_key(section, definition).to_string(), value);
 			}
@@ -190,15 +208,20 @@ impl OptionFormat {
 		Value::Object(values)
 	}
 
-	fn keys(&self, instance_dir: &Path) -> anyhow::Result<HashMap<String, String>> {
-		match self.side {
+	fn keys(&self, instance_dir: &Path, side: Side) -> anyhow::Result<HashMap<String, String>> {
+		match side {
 			Side::Client => read_options_txt(&instance_dir.join("options.txt")),
 			Side::Server => read_server_properties(&instance_dir.join("server.properties")),
 		}
 	}
 
-	fn save_keys(&self, instance_dir: &Path, keys: HashMap<String, String>) -> anyhow::Result<()> {
-		match self.side {
+	fn save_keys(
+		&self,
+		instance_dir: &Path,
+		keys: HashMap<String, String>,
+		side: Side,
+	) -> anyhow::Result<()> {
+		match side {
 			Side::Client => write_options_txt(
 				keys,
 				&instance_dir.join("options.txt"),
@@ -223,7 +246,7 @@ impl OptionFormat {
 		if description.is_some() {
 			info.description = description;
 		}
-		info.side = Some(self.side);
+		info.side = Some(self.dest_side);
 		info
 	}
 
@@ -259,7 +282,7 @@ impl OptionFormat {
 				let values = data
 					.as_object()
 					.ok_or_else(|| anyhow!("All options data must be an object"))?;
-				for section in self.sections() {
+				for section in self.sections(self.dest_side) {
 					let section_data = values
 						.get(section.id)
 						.map(|x| Cow::Borrowed(x))
@@ -270,7 +293,7 @@ impl OptionFormat {
 					let info = self.section_info(section, &section_data);
 					children.push((info, section_data, true));
 				}
-				for definition in get_definitions(self.side)
+				for definition in get_definitions(self.dest_side)
 					.iter()
 					.filter(|definition| definition.control.section.is_none())
 				{
@@ -287,8 +310,11 @@ impl OptionFormat {
 				}
 			}
 			OptionPath::Section(section_id) => {
-				if self.section(section_id).is_none() {
-					if self.root_option_definition(section_id).is_some() {
+				if self.section(section_id, self.dest_side).is_none() {
+					if self
+						.root_option_definition(section_id, self.dest_side)
+						.is_some()
+					{
 						return Ok(children);
 					}
 					bail!("Unknown option section or option: {section_id}");
@@ -302,7 +328,7 @@ impl OptionFormat {
 					}
 					let option_path = format!("{section_id}/{id}");
 					let definition = self
-						.option_definition(&option_path)
+						.option_definition(&option_path, self.dest_side)
 						.ok_or_else(|| anyhow!("Unknown option: {option_path}"))?;
 					let info = self.option_info(
 						option_path,
@@ -356,7 +382,7 @@ impl OptionFormat {
 			subpath.split('/').next().unwrap_or_default()
 		);
 		let definition = self
-			.option_definition(&definition_path)
+			.option_definition(&definition_path, self.dest_side)
 			.ok_or_else(|| anyhow!("Unknown option: {definition_path}"))?;
 		let subpath = parse_structured_path(subpath)?;
 		let value = grab_json(data, &subpath)
@@ -422,28 +448,28 @@ impl ComponentFormatImpl for OptionFormat {
 		instance_dir: &Path,
 	) -> anyhow::Result<Option<Self::Data>> {
 		let path = OptionPath::parse(path);
-		let keys = self.keys(instance_dir)?;
-		let definitions = get_definitions(self.side);
+		let keys = self.keys(instance_dir, self.src_side)?;
+		let definitions = get_definitions(self.src_side);
 
 		match path {
 			OptionPath::Option(path) => {
-				let Some(definition) = self.option_definition(path) else {
+				let Some(definition) = self.option_definition(path, self.src_side) else {
 					return Ok(None);
 				};
 				Ok(opt_for_value(definition.read_from_keys(
 					&keys,
-					self.side,
-					&self.version_info,
+					self.src_side,
+					&self.src_version_info,
 				)))
 			}
 			OptionPath::All => {
 				let mut all_data = Value::Object(serde_json::Map::new());
 				for definition in definitions.iter() {
-					let path = parse_structured_path(&definition.control.id.replace(".", "/"))?;
+					let path = parse_structured_path(&definition.control.id.replace('.', "/"))?;
 					if let Some(value) = opt_for_value(definition.read_from_keys(
 						&keys,
-						self.side,
-						&self.version_info,
+						self.src_side,
+						&self.src_version_info,
 					)) {
 						apply_json_at_path(
 							&value,
@@ -456,13 +482,19 @@ impl ComponentFormatImpl for OptionFormat {
 				Ok(Some(all_data))
 			}
 			OptionPath::Section(section) => {
-				if let Some(section) = self.section(section) {
-					Ok(Some(self.section_data(section, &keys)))
-				} else if let Some(definition) = self.root_option_definition(section) {
+				if let Some(section) = self.section(section, self.src_side) {
+					Ok(Some(self.section_data(
+						section,
+						&keys,
+						self.src_side,
+						&self.src_version_info,
+					)))
+				} else if let Some(definition) = self.root_option_definition(section, self.src_side)
+				{
 					Ok(opt_for_value(definition.read_from_keys(
 						&keys,
-						self.side,
-						&self.version_info,
+						self.src_side,
+						&self.src_version_info,
 					)))
 				} else {
 					Ok(None)
@@ -472,7 +504,7 @@ impl ComponentFormatImpl for OptionFormat {
 				if let Some(key) = key {
 					Ok(keys.get(key).cloned().map(Value::String))
 				} else {
-					let keys = get_custom_keys(definitions, &self.version_info, &keys);
+					let keys = get_custom_keys(definitions, &self.src_version_info, &keys);
 					Ok(Some(Value::Object(
 						keys.into_iter()
 							.map(|(k, v)| (k, Value::String(v)))
@@ -490,37 +522,49 @@ impl ComponentFormatImpl for OptionFormat {
 		instance_dir: &Path,
 	) -> anyhow::Result<()> {
 		let path = OptionPath::parse(path);
-		let mut keys = self.keys(instance_dir)?;
-		let definitions = get_definitions(self.side);
+		let mut keys = self.keys(instance_dir, self.dest_side)?;
+		let definitions = get_definitions(self.dest_side);
 
 		match path {
 			OptionPath::Option(path) => {
-				let Some(definition) = self.option_definition(path) else {
+				let Some(definition) = self.option_definition(path, self.dest_side) else {
 					return Ok(());
 				};
-				definition.write_to_keys(data, &mut keys, self.side, &self.version_info);
+				definition.write_to_keys(data, &mut keys, self.dest_side, &self.dest_version_info);
 			}
 			OptionPath::Section(section) => {
-				if let Some(section) = self.section(section) {
-					for definition in self.section_definitions(section) {
+				if let Some(section) = self.section(section, self.dest_side) {
+					for definition in self.section_definitions(section, self.dest_side) {
 						if let Some(value) = data.get(self.option_key(section, definition)) {
 							definition.write_to_keys(
 								value,
 								&mut keys,
-								self.side,
-								&self.version_info,
+								self.dest_side,
+								&self.dest_version_info,
 							);
 						}
 					}
-				} else if let Some(definition) = self.root_option_definition(section) {
-					definition.write_to_keys(data, &mut keys, self.side, &self.version_info);
+				} else if let Some(definition) =
+					self.root_option_definition(section, self.dest_side)
+				{
+					definition.write_to_keys(
+						data,
+						&mut keys,
+						self.dest_side,
+						&self.dest_version_info,
+					);
 				}
 			}
 			OptionPath::All => {
 				for definition in definitions.iter() {
 					let path = parse_structured_path(&definition.control.id.replace(".", "/"))?;
 					if let Some(value) = grab_json(data, &path) {
-						definition.write_to_keys(value, &mut keys, self.side, &self.version_info);
+						definition.write_to_keys(
+							value,
+							&mut keys,
+							self.dest_side,
+							&self.dest_version_info,
+						);
 					}
 				}
 			}
@@ -545,7 +589,7 @@ impl ComponentFormatImpl for OptionFormat {
 			}
 		}
 
-		self.save_keys(instance_dir, keys)
+		self.save_keys(instance_dir, keys, self.dest_side)
 	}
 
 	async fn read_storage(
@@ -567,35 +611,37 @@ impl ComponentFormatImpl for OptionFormat {
 
 	async fn remove_instance(&mut self, path: &str, instance_dir: &Path) -> anyhow::Result<()> {
 		let path = OptionPath::parse(path);
-		let mut keys = self.keys(instance_dir)?;
-		let definitions = get_definitions(self.side);
+		let mut keys = self.keys(instance_dir, self.dest_side)?;
+		let definitions = get_definitions(self.dest_side);
 
 		match path {
 			OptionPath::Option(path) => {
-				let Some(definition) = self.option_definition(path) else {
+				let Some(definition) = self.option_definition(path, self.dest_side) else {
 					return Ok(());
 				};
-				definition.remove_from_keys(&mut keys, &self.version_info);
+				definition.remove_from_keys(&mut keys, &self.dest_version_info);
 			}
 			OptionPath::Section(section) => {
-				if let Some(section) = self.section(section) {
-					for definition in self.section_definitions(section) {
-						definition.remove_from_keys(&mut keys, &self.version_info);
+				if let Some(section) = self.section(section, self.dest_side) {
+					for definition in self.section_definitions(section, self.dest_side) {
+						definition.remove_from_keys(&mut keys, &self.dest_version_info);
 					}
-				} else if let Some(definition) = self.root_option_definition(section) {
-					definition.remove_from_keys(&mut keys, &self.version_info);
+				} else if let Some(definition) =
+					self.root_option_definition(section, self.dest_side)
+				{
+					definition.remove_from_keys(&mut keys, &self.dest_version_info);
 				}
 			}
 			OptionPath::All => {
 				for def in definitions.iter() {
-					def.remove_from_keys(&mut keys, &self.version_info);
+					def.remove_from_keys(&mut keys, &self.dest_version_info);
 				}
 			}
 			OptionPath::Custom(key) => {
 				if let Some(key) = key {
 					keys.remove(key);
 				} else {
-					let custom_keys = get_custom_keys(definitions, &self.version_info, &keys);
+					let custom_keys = get_custom_keys(definitions, &self.dest_version_info, &keys);
 					for key in custom_keys.keys() {
 						keys.remove(key);
 					}
@@ -603,7 +649,7 @@ impl ComponentFormatImpl for OptionFormat {
 			}
 		}
 
-		self.save_keys(instance_dir, keys)
+		self.save_keys(instance_dir, keys, self.dest_side)
 	}
 
 	async fn remove_storage(&mut self, hash: &str, storage_dir: &Path) -> anyhow::Result<()> {
@@ -625,7 +671,7 @@ impl ComponentFormatImpl for OptionFormat {
 		let path = OptionPath::parse(full_path);
 		match path {
 			OptionPath::Option(path) => {
-				let Some(definition) = self.option_definition(path) else {
+				let Some(definition) = self.option_definition(path, self.dest_side) else {
 					bail!("Unknown option: {path}");
 				};
 				self.option_contents(definition, data, subpath)
@@ -636,22 +682,25 @@ impl ComponentFormatImpl for OptionFormat {
 				}
 
 				let (first, rest) = subpath.split_once('/').unwrap_or((subpath, ""));
-				if let Some(section) = self.section(first) {
+				if let Some(section) = self.section(first, self.dest_side) {
 					let section_data = data
 						.get(section.id)
 						.cloned()
 						.unwrap_or_else(|| Value::Object(serde_json::Map::new()));
 					self.section_contents(section, &section_data, rest)
-				} else if let Some(definition) = self.root_option_definition(first) {
+				} else if let Some(definition) = self.root_option_definition(first, self.dest_side)
+				{
 					self.option_contents(definition, data, subpath)
 				} else {
 					bail!("Unknown option section or option: {first}");
 				}
 			}
 			OptionPath::Section(section) => {
-				if let Some(section) = self.section(section) {
+				if let Some(section) = self.section(section, self.dest_side) {
 					self.section_contents(section, data, subpath)
-				} else if let Some(definition) = self.root_option_definition(section) {
+				} else if let Some(definition) =
+					self.root_option_definition(section, self.dest_side)
+				{
 					self.option_contents(definition, data, subpath)
 				} else {
 					bail!("Unknown option section or option: {section}");
@@ -727,7 +776,7 @@ impl ComponentFormatImpl for OptionFormat {
 			self.write_storage(&hash, &data, storage_dir).await?;
 			Ok(TemplateComponent {
 				hash,
-				side: Some(self.side),
+				side: Some(self.src_side),
 				..component.clone()
 			})
 		} else {
@@ -781,8 +830,13 @@ mod tests {
 
 	fn client_format() -> OptionFormat {
 		OptionFormat {
-			side: Side::Client,
-			version_info: VersionInfo {
+			src_side: Side::Client,
+			dest_side: Side::Client,
+			src_version_info: VersionInfo {
+				version: "1.21".to_string(),
+				versions: vec!["1.21".to_string()],
+			},
+			dest_version_info: VersionInfo {
 				version: "1.21".to_string(),
 				versions: vec!["1.21".to_string()],
 			},

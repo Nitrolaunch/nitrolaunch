@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use nitro_instance::template::{
-	ComponentApplyMode, ComponentContents, ComponentEditMode, ComponentInfo, ComponentLocation,
-	TemplateComponent, format::ComponentFormatImpl,
+	ComponentContents, ComponentEditMode, ComponentInfo, ComponentLocation, TemplateComponent,
+	format::ComponentFormatImpl,
 };
 use nitro_plugin::{
 	api::executable::ExecutablePlugin,
@@ -24,12 +24,20 @@ fn main() -> anyhow::Result<()> {
 	plugin.apply_components(|_, arg| {
 		let runtime = Runtime::new()?;
 		runtime.block_on(async move {
-			let side = arg.config.side.context("Side missing")?;
-			let version_info = version_info(arg.config.version.as_ref());
+			let src_side = arg.src_config.side.context("Source side missing")?;
+			let dest_side = arg.dest_config.side.context("Destination side missing")?;
+			let src_version_info = version_info(arg.src_config.version.as_ref());
+			let dest_version_info = version_info(arg.dest_config.version.as_ref());
 			let source_dir = PathBuf::from(arg.source_dir);
 			let target_dir = PathBuf::from(arg.target_dir);
 			let mut result = ApplyComponentsResult::default();
-			let mut format = OptionFormat::new(side, version_info.clone(), 4671);
+			let mut format = OptionFormat::new(
+				src_side,
+				dest_side,
+				src_version_info,
+				dest_version_info,
+				4671,
+			);
 
 			for component in arg.components {
 				if !is_option_component(&component) {
@@ -53,13 +61,9 @@ fn main() -> anyhow::Result<()> {
 			let version_info = version_info(arg.config.version.as_ref());
 			let target_dir = PathBuf::from(arg.target_dir);
 			let storage_dir = PathBuf::from(arg.storage_dir);
-			let location = match arg.apply_mode {
-				ComponentApplyMode::Restore => ComponentLocation::Instance,
-				ComponentApplyMode::TransferStorage => ComponentLocation::Storage,
-				ComponentApplyMode::Save => bail!("Cannot remove components in save mode"),
-			};
 			let mut result = RemoveComponentsResult::default();
-			let mut format = OptionFormat::new(side, version_info.clone(), 4671);
+			let mut format =
+				OptionFormat::new(side, side, version_info.clone(), version_info, 4671);
 
 			for component in arg.components {
 				if !is_option_component(&component) {
@@ -71,7 +75,13 @@ fn main() -> anyhow::Result<()> {
 					.iter()
 					.find(|pretemplate| *pretemplate == &component);
 				format
-					.remove(&component, pretemplate, location, &storage_dir, &target_dir)
+					.remove(
+						&component,
+						pretemplate,
+						arg.location,
+						&storage_dir,
+						&target_dir,
+					)
 					.await?;
 				result.successful_components.push(component);
 			}
@@ -87,7 +97,8 @@ fn main() -> anyhow::Result<()> {
 				return Ok(Vec::new());
 			}
 			let side = arg.config.side.context("Instance side is unavailable")?;
-			let format = OptionFormat::new(side, version_info(arg.config.version.as_ref()), 4671);
+			let version_info = version_info(arg.config.version.as_ref());
+			let format = OptionFormat::new(side, side, version_info.clone(), version_info, 4671);
 			format.discover(&arg.path, Path::new(&arg.dir)).await
 		})
 	})?;
@@ -97,7 +108,14 @@ fn main() -> anyhow::Result<()> {
 		runtime.block_on(async move {
 			let storage_dir = PathBuf::from(arg.storage_dir);
 			let mut infos = Vec::new();
-			let format = OptionFormat::new(Side::Client, version_info(None), 4671);
+			let version_info = version_info(None);
+			let format = OptionFormat::new(
+				Side::Client,
+				Side::Client,
+				version_info.clone(),
+				version_info,
+				4671,
+			);
 
 			for component in arg.components {
 				if !is_option_component(&component) {
@@ -145,7 +163,7 @@ fn main() -> anyhow::Result<()> {
 			}
 			let side = arg.config.side.unwrap_or(Side::Client);
 			let version_info = version_info(arg.config.version.as_ref());
-			let format = OptionFormat::new(side, version_info, 4671);
+			let format = OptionFormat::new(side, side, version_info.clone(), version_info, 4671);
 			format
 				.get_contents(
 					&arg.component,
@@ -165,7 +183,8 @@ fn main() -> anyhow::Result<()> {
 			}
 			let side = arg.config.side.unwrap_or(Side::Client);
 			let version_info = version_info(arg.config.version.as_ref());
-			let mut format = OptionFormat::new(side, version_info, 4671);
+			let mut format =
+				OptionFormat::new(side, side, version_info.clone(), version_info, 4671);
 			format
 				.edit(
 					&arg.component,

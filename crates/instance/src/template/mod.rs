@@ -232,13 +232,15 @@ pub enum ComponentApplyMode {
 	Restore,
 	/// We are transferring the component from one blob storage to another
 	TransferStorage,
+	/// We are transferring the component from one instance to another
+	TransferInstance,
 }
 
 impl ComponentApplyMode {
 	/// Gets the source location of the component based on the apply mode
 	pub fn source_location(&self) -> ComponentLocation {
 		match self {
-			Self::Save => ComponentLocation::Instance,
+			Self::Save | Self::TransferInstance => ComponentLocation::Instance,
 			Self::Restore | Self::TransferStorage => ComponentLocation::Storage,
 		}
 	}
@@ -247,7 +249,7 @@ impl ComponentApplyMode {
 	pub fn destination_location(&self) -> ComponentLocation {
 		match self {
 			Self::Save | Self::TransferStorage => ComponentLocation::Storage,
-			Self::Restore => ComponentLocation::Instance,
+			Self::Restore | Self::TransferInstance => ComponentLocation::Instance,
 		}
 	}
 }

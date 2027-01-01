@@ -115,6 +115,50 @@ pub async fn apply(
 			transfer_structured_data(&component.hash, src_dir, dest_dir)?;
 			Ok(None)
 		}
+		ComponentApplyMode::TransferInstance => {
+			let src = src_dir.join(location_parts);
+			if check_path(&src) {
+				bail!("Source path is invalid: {:?}", src);
+			}
+			if src.is_dir() {
+				bail!("Cannot transfer JSON component from directory: {:?}", src);
+			}
+			let src_data: serde_json::Value = json_from_file(&src)
+				.with_context(|| format!("Failed to read JSON component from {:?}", src))?;
+			let component_data = grab_json(&src_data, &json_path).with_context(|| {
+				format!(
+					"JSON component path {:?} was not found in {:?}",
+					raw_json_path, src
+				)
+			})?;
+
+			let dest = dest_dir.join(location_parts);
+			if check_path(&dest) {
+				bail!("Destination path is invalid: {:?}", dest);
+			}
+			create_leading_dirs_async(&dest).await?;
+			let dest_exists = dest.exists();
+			let mut dest_data = if dest_exists {
+				json_from_file(&dest)
+					.with_context(|| format!("Failed to read JSON component from {:?}", dest))?
+			} else {
+				empty_json_for_path(&json_path)
+			};
+			if merge_mode == ComponentMergeMode::Skip
+				&& dest_exists
+				&& grab_json(&dest_data, &json_path).is_some()
+			{
+				return Ok(None);
+			}
+			let apply_merge_mode = match merge_mode {
+				ComponentMergeMode::Skip => ComponentMergeMode::Replace,
+				mode => mode,
+			};
+			apply_json_at_path(component_data, &mut dest_data, &json_path, apply_merge_mode)?;
+			json_to_file_pretty(&dest, &dest_data)
+				.with_context(|| format!("Failed to write JSON to {:?}", dest))?;
+			Ok(None)
+		}
 	}
 }
 

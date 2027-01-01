@@ -132,6 +132,50 @@ pub async fn json_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<(
 	)
 }
 
+pub async fn json_transfer_instance(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	let source_data = json!({
+		"settings": {"enabled": true, "shared": "source", "added": 7},
+		"source_only": true
+	});
+	let target_data = json!({
+		"settings": {"enabled": false, "shared": "target", "kept": true},
+		"target_only": true
+	});
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::write(
+		source.join("options.json"),
+		serde_json::to_vec_pretty(&source_data)?,
+	)?;
+	std::fs::write(
+		target.join("options.json"),
+		serde_json::to_vec_pretty(&target_data)?,
+	)?;
+
+	let component = json_component("options.json:settings", ComponentMergeMode::MergeOver);
+	let result = apply_builtin_component(
+		&component,
+		&source,
+		&target,
+		ComponentApplyMode::TransferInstance,
+	)
+	.await?;
+
+	assert(
+		result.is_none(),
+		"instance transfer does not produce a stored component",
+	)?;
+	assert_json(
+		&target.join("options.json"),
+		json!({
+			"settings": {"enabled": true, "shared": "source", "added": 7, "kept": true},
+			"target_only": true
+		}),
+	)
+}
+
 pub async fn json_merge_under_existing(rt: &TestRuntime) -> anyhow::Result<()> {
 	let (target, storage, component) = prepare_component(
 		rt,
