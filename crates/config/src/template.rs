@@ -37,9 +37,13 @@ pub struct TemplateConfig {
 
 impl TemplateConfig {
 	/// Create a template config from an instance config
-	pub fn from_instance(instance: InstanceConfig) -> Self {
+	pub fn from_instance(mut instance: InstanceConfig) -> Self {
+		let loader = instance.loader.take();
+		let packages = std::mem::take(&mut instance.packages);
 		Self {
 			instance,
+			loader: TemplateLoaderConfiguration::Simple(loader),
+			packages: TemplatePackageConfiguration::Simple(packages),
 			..Default::default()
 		}
 	}
