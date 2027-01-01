@@ -37,6 +37,30 @@ pub async fn file_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<(
 	)
 }
 
+pub async fn file_transfer_instance(rt: &TestRuntime) -> anyhow::Result<()> {
+	let source = rt.paths.data.join("source");
+	let target = rt.paths.data.join("target");
+	std::fs::create_dir_all(&source)?;
+	std::fs::create_dir_all(&target)?;
+	std::fs::write(source.join("options.txt"), "source contents")?;
+	std::fs::write(target.join("options.txt"), "existing contents")?;
+
+	let component = make_component("options.txt", ComponentMergeMode::Replace, "");
+	let result = apply_builtin_component(
+		&component,
+		&source,
+		&target,
+		ComponentApplyMode::TransferInstance,
+	)
+	.await?;
+
+	assert(
+		result.is_none(),
+		"instance transfer does not produce a stored component",
+	)?;
+	assert_file(&target.join("options.txt"), "source contents")
+}
+
 pub async fn directory_component_hash_is_stable(rt: &TestRuntime) -> anyhow::Result<()> {
 	let source = rt.paths.data.join("source");
 	let storage = rt.paths.data.join("storage");

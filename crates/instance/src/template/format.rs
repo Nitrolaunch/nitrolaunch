@@ -245,26 +245,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 	) -> anyhow::Result<()> {
 		self.check_path(&component.path)?;
 		if let Some(data) = self.read_storage(&component.hash, storage_dir).await? {
-			let merge_mode = component.merge_mode.unwrap_or(Self::DEFAULT_MERGE_MODE);
-			if let ComponentMergeMode::Skip = merge_mode {
-				if self
-					.exists_in_instance(&component.path, instance_dir)
-					.await?
-				{
-					return Ok(());
-				}
-			}
-			if let ComponentMergeMode::Replace = merge_mode {
-				self.remove_instance(&component.path, instance_dir).await?;
-			}
-			let mut subcomponent = Subcomponent {
-				data: Some(Cow::Borrowed(&data)),
-				component: DiscoveredComponent::new(component.path.clone()),
-			};
-			let has_children = self.explore(&subcomponent, false).await?.len() > 0;
-			subcomponent.component.has_children = has_children;
-			self.restore_recursive(component, &subcomponent, storage_dir, instance_dir)
-				.await
+			self.restore_data(component, data, instance_dir).await
 		} else {
 			bail!(
 				"Component data not found in storage for hash: {}",
@@ -273,13 +254,42 @@ pub trait ComponentFormatImpl: Send + Sync {
 		}
 	}
 
+	/// Restores component data to the instance directory.
+	/// Does not save a pretemplate component.
+	async fn restore_data(
+		&mut self,
+		component: &TemplateComponent,
+		data: Self::Data,
+		instance_dir: &Path,
+	) -> anyhow::Result<()> {
+		let merge_mode = component.merge_mode.unwrap_or(Self::DEFAULT_MERGE_MODE);
+		if let ComponentMergeMode::Skip = merge_mode {
+			if self
+				.exists_in_instance(&component.path, instance_dir)
+				.await?
+			{
+				return Ok(());
+			}
+		}
+		if let ComponentMergeMode::Replace = merge_mode {
+			self.remove_instance(&component.path, instance_dir).await?;
+		}
+		let mut subcomponent = Subcomponent {
+			data: Some(Cow::Borrowed(&data)),
+			component: DiscoveredComponent::new(component.path.clone()),
+		};
+		let has_children = self.explore(&subcomponent, false).await?.len() > 0;
+		subcomponent.component.has_children = has_children;
+		self.restore_recursive(component, &subcomponent, instance_dir)
+			.await
+	}
+
 	/// Restores a component from blob storage to the instance directory. Works recursively.
 	/// `component` is always the root level stored component.
 	async fn restore_recursive(
 		&mut self,
 		base_component: &TemplateComponent,
 		subcomponent: &Subcomponent<'_, Self::Data>,
-		storage_dir: &Path,
 		instance_dir: &Path,
 	) -> anyhow::Result<()> {
 		self.check_path(&subcomponent.component.info.path)?;
@@ -291,7 +301,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 			let children = self.explore(subcomponent, true).await?;
 
 			for child in children {
-				self.restore_recursive(base_component, &child, storage_dir, instance_dir)
+				self.restore_recursive(base_component, &child, instance_dir)
 					.await?;
 			}
 			Ok(())
@@ -333,6 +343,26 @@ pub trait ComponentFormatImpl: Send + Sync {
 		}
 	}
 
+	/// Transfers a component from one instance to another
+	async fn transfer_instance(
+		&mut self,
+		component: &TemplateComponent,
+		src_instance_dir: &Path,
+		dest_instance_dir: &Path,
+	) -> anyhow::Result<()> {
+		if let Some(data) = self
+			.read_instance(&component.path, src_instance_dir)
+			.await?
+		{
+			self.restore_data(component, data, dest_instance_dir).await
+		} else {
+			bail!(
+				"Component data not found in source instance for path: {}",
+				component.path
+			);
+		}
+	}
+
 	/// Recursively reverts changes to a component back to the pre-template state
 	async fn revert_recursive(
 		&mut self,
@@ -364,12 +394,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 						.context("Pretemplate component metadata is missing")?;
 					self.remove_instance(path, instance_dir).await?;
 					return self
-						.restore_recursive(
-							previous_component,
-							previous_subcomponent,
-							storage_dir,
-							instance_dir,
-						)
+						.restore_recursive(previous_component, previous_subcomponent, instance_dir)
 						.await;
 				}
 				return self.remove_instance(path, instance_dir).await;
@@ -595,6 +620,10 @@ pub trait ComponentFormatImpl: Send + Sync {
 			}
 			ComponentApplyMode::TransferStorage => {
 				self.transfer_storage(component, src_dir, dest_dir).await?;
+				Ok(None)
+			}
+			ComponentApplyMode::TransferInstance => {
+				self.transfer_instance(component, src_dir, dest_dir).await?;
 				Ok(None)
 			}
 		}

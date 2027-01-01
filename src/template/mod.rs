@@ -186,7 +186,8 @@ impl Template {
 				source_dir: instance_dir.to_string_lossy().to_string(),
 				target_dir: storage_dir.to_string_lossy().to_string(),
 				apply_mode: ComponentApplyMode::Save,
-				config: instance_config.clone(),
+				src_config: instance_config.clone(),
+				dest_config: InstanceConfig::default(),
 				merge_mode: ComponentMergeMode::MergeUnder,
 			};
 
@@ -513,10 +514,7 @@ pub async fn remove_component(
 			pretemplate_components: pretemplate_component.cloned().into_iter().collect(),
 			target_dir: dest_dir.to_string_lossy().to_string(),
 			storage_dir: storage_dir.to_string_lossy().to_string(),
-			apply_mode: match location {
-				ComponentLocation::Instance => ComponentApplyMode::Restore,
-				ComponentLocation::Storage => ComponentApplyMode::TransferStorage,
-			},
+			location,
 		};
 
 		let result = plugins
