@@ -101,7 +101,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 	// Core methods, must be implemented
 
 	/// Calculates a hash for the given component data
-	async fn hash_data(&mut self, data: &Self::Data) -> String;
+	async fn hash_data(&mut self, data: &Self::Data) -> anyhow::Result<String>;
 
 	/// Checks if the given path is valid for this component format
 	fn check_path(&self, path: &str) -> anyhow::Result<()> {
@@ -205,7 +205,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 	/// Calculates a hash for the given path in an instance
 	async fn hash_instance(&mut self, path: &str, instance_dir: &Path) -> anyhow::Result<String> {
 		if let Some(data) = self.read_instance(path, instance_dir).await? {
-			Ok(self.hash_data(&data).await)
+			self.hash_data(&data).await
 		} else {
 			bail!("Component data not found in instance for path: {}", path);
 		}
@@ -221,7 +221,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 	) -> anyhow::Result<TemplateComponent> {
 		self.check_path(&component.path)?;
 		if let Some(data) = self.read_instance(&component.path, instance_dir).await? {
-			let hash = self.hash_data(&data).await;
+			let hash = self.hash_data(&data).await?;
 			self.write_storage(&hash, &data, storage_dir).await?;
 			Ok(TemplateComponent {
 				hash,
@@ -354,7 +354,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				let Some(current_data) = self.read_instance(path, instance_dir).await? else {
 					return Ok(());
 				};
-				if self.hash_data(&current_data).await != base_component.hash {
+				if self.hash_data(&current_data).await? != base_component.hash {
 					return Ok(());
 				}
 				if let Some(previous_subcomponent) =
@@ -423,11 +423,11 @@ pub trait ComponentFormatImpl: Send + Sync {
 		{
 			return Ok(());
 		}
-		let template_hash = self.hash_data(data).await;
+		let template_hash = self.hash_data(data).await?;
 		let Some(current_data) = self.read_instance(path, instance_dir).await? else {
 			return Ok(());
 		};
-		if self.hash_data(&current_data).await != template_hash {
+		if self.hash_data(&current_data).await? != template_hash {
 			return Ok(());
 		}
 		if merge_mode == ComponentMergeMode::MergeOver {
@@ -463,7 +463,7 @@ pub trait ComponentFormatImpl: Send + Sync {
 				}
 				ComponentEdit::Remove => self.remove_subpath(&mut data, subpath).await?,
 			}
-			let new_hash = self.hash_data(&data).await;
+			let new_hash = self.hash_data(&data).await?;
 			if new_hash == component.hash {
 				return Ok(None);
 			}
@@ -820,8 +820,8 @@ mod test {
 
 		const DEFAULT_MERGE_MODE: ComponentMergeMode = ComponentMergeMode::MergeUnder;
 
-		async fn hash_data(&mut self, _data: &Self::Data) -> String {
-			"unit-hash".to_string()
+		async fn hash_data(&mut self, _data: &Self::Data) -> anyhow::Result<String> {
+			Ok("unit-hash".to_string())
 		}
 
 		async fn read_instance(
