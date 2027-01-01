@@ -574,22 +574,25 @@ pub async fn transfer_instance_components(
 		}
 	}
 
-	let arg = ApplyComponentsArg {
-		src_config: src_config.clone(),
-		dest_config: dest_config.clone(),
-		components: plugin_components,
-		source_dir: src_dir.to_string_lossy().to_string(),
-		target_dir: dest_dir.to_string_lossy().to_string(),
-		apply_mode: ComponentApplyMode::TransferInstance,
-		merge_mode: ComponentMergeMode::MergeUnder,
-	};
-	if let Ok(mut results) = plugins.call_hook(ApplyComponents, &arg, paths, o).await {
-		while let Some(result) = results.next() {
-			match result.result(o).await {
-				Ok(result) => successful_components.extend(result.successful_components),
-				Err(e) => o.display(MessageContents::Error(format!(
-					"Failed to transfer components: {e:?}"
-				))),
+	if !plugin_components.is_empty() {
+		let arg = ApplyComponentsArg {
+			src_config: src_config.clone(),
+			dest_config: dest_config.clone(),
+			components: plugin_components,
+			source_dir: src_dir.to_string_lossy().to_string(),
+			target_dir: dest_dir.to_string_lossy().to_string(),
+			apply_mode: ComponentApplyMode::TransferInstance,
+			merge_mode: ComponentMergeMode::MergeUnder,
+		};
+
+		if let Ok(mut results) = plugins.call_hook(ApplyComponents, &arg, paths, o).await {
+			while let Some(result) = results.next() {
+				match result.result(o).await {
+					Ok(result) => successful_components.extend(result.successful_components),
+					Err(e) => o.display(MessageContents::Error(format!(
+						"Failed to transfer components: {e:?}"
+					))),
+				}
 			}
 		}
 	}
