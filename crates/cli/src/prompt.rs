@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{fmt::Display, time::Duration};
 
 use anyhow::Context;
 use crossterm::event::{self, KeyEvent};
@@ -41,6 +41,23 @@ pub fn pick_instances(config: &Config) -> anyhow::Result<Vec<InstanceID>> {
 	let options = config.instances.keys().sorted().cloned().collect();
 
 	MultiSelect::new("Choose instances", options)
+		.prompt()
+		.context("Prompt failed")
+}
+
+/// Pick templates to inherit from
+pub fn pick_templates_to_inherit(config: &Config) -> anyhow::Result<Vec<String>> {
+	let options: Vec<_> = config
+		.templates
+		.keys()
+		.map(ToString::to_string)
+		.sorted()
+		.collect();
+	if options.is_empty() {
+		return Ok(Vec::new());
+	}
+
+	MultiSelect::new("Choose templates to inherit from", options)
 		.prompt()
 		.context("Prompt failed")
 }
@@ -89,52 +106,87 @@ pub fn pick_side(side: Option<Side>) -> anyhow::Result<Side> {
 	}
 }
 
-/// Pick which Minecraft version to use
-pub async fn pick_minecraft_version(versions: &[String]) -> anyhow::Result<MinecraftVersion> {
+/// Pick a side, optionally allowing it to be inherited
+pub fn pick_optional_side(allow_inherit: bool) -> anyhow::Result<Option<Side>> {
+	prompt_optional("Choose a side", [Side::Client, Side::Server], allow_inherit)
+}
+
+/// Pick a Minecraft version, optionally allowing it to be inherited
+pub async fn pick_optional_minecraft_version(
+	versions: &[String],
+	allow_inherit: bool,
+) -> anyhow::Result<Option<MinecraftVersion>> {
 	let versions = versions
 		.iter()
 		.map(|x| MinecraftVersion::Version(x.clone().into()));
 	let mut all_versions = vec![MinecraftVersion::Latest, MinecraftVersion::LatestSnapshot];
 	all_versions.extend(versions.rev());
 
-	Select::new("Choose a Minecraft version", all_versions)
-		.prompt()
-		.context("Prompt failed")
+	prompt_optional("Choose a Minecraft version", all_versions, allow_inherit)
 }
 
-/// Pick which loader to use if the user has not selected one
-pub async fn pick_loader(
-	loader: Option<Loader>,
+/// Pick a loader, optionally allowing it to be inherited
+pub async fn pick_optional_loader(
+	allow_inherit: bool,
 	side: Option<Side>,
 	plugins: &PluginManager,
 	paths: &Paths,
-) -> anyhow::Result<Loader> {
-	if let Some(loader) = loader {
-		Ok(loader)
-	} else {
-		let new_loaders = plugins
-			.call_hook(AddSupportedLoaders, &(), paths, &mut NoOp)
-			.await
-			.context("Failed to add loaders")?
-			.flatten_all_results(&mut NoOp)
-			.await?;
+) -> anyhow::Result<Option<Loader>> {
+	let new_loaders = plugins
+		.call_hook(AddSupportedLoaders, &(), paths, &mut NoOp)
+		.await
+		.context("Failed to add loaders")?
+		.flatten_all_results(&mut NoOp)
+		.await?;
 
-		let mut loaders = vec![Loader::Vanilla];
-		loaders.extend(new_loaders);
+	let mut loaders = vec![Loader::Vanilla];
+	loaders.extend(new_loaders);
+	if let Some(side) = side {
+		loaders.retain(|loader| match side {
+			Side::Client => loader.is_client(),
+			Side::Server => loader.is_server(),
+		});
+	}
 
-		if let Some(side) = side {
-			loaders.retain(|x| match side {
-				Side::Client => x.is_client(),
-				Side::Server => x.is_server(),
-			});
-		}
+	prompt_optional(
+		"Choose a loader (More loaders can be added with plugins)",
+		loaders,
+		allow_inherit,
+	)
+}
 
-		Select::new(
-			"Choose a loader (More loaders can be added with plugins)",
-			loaders,
-		)
+fn prompt_optional<T: Display + Clone>(
+	message: &str,
+	values: impl IntoIterator<Item = T>,
+	allow_inherit: bool,
+) -> anyhow::Result<Option<T>> {
+	let mut options = Vec::new();
+	if allow_inherit {
+		options.push(OptionalPrompt::Inherit);
+	}
+	options.extend(values.into_iter().map(OptionalPrompt::Value));
+
+	match Select::new(message, options)
 		.prompt()
-		.context("Prompt failed")
+		.context("Prompt failed")?
+	{
+		OptionalPrompt::Inherit => Ok(None),
+		OptionalPrompt::Value(value) => Ok(Some(value)),
+	}
+}
+
+#[derive(Clone)]
+enum OptionalPrompt<T> {
+	Inherit,
+	Value(T),
+}
+
+impl<T: Display> Display for OptionalPrompt<T> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			Self::Inherit => f.write_str("Inherit/Empty"),
+			Self::Value(value) => value.fmt(f),
+		}
 	}
 }
 

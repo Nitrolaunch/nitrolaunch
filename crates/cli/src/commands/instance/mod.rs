@@ -17,7 +17,7 @@ use nitrolaunch::instance::update::InstanceUpdateContext;
 use nitrolaunch::instance::update::manager::UpdateSettings;
 use nitrolaunch::io::lock::Lockfile;
 use nitrolaunch::plugin_crate::try_read::LineDecoder;
-use nitrolaunch::shared::id::InstanceID;
+use nitrolaunch::shared::id::{InstanceID, TemplateID};
 use nitrolaunch::shared::io::config::IO_CONFIG;
 use nitrolaunch::shared::java_args::MemoryNum;
 use nitrolaunch::shared::output::{MessageContents, NoOp};
@@ -35,7 +35,8 @@ use crate::commands::call_plugin_subcommand;
 use crate::commands::config::edit_temp_file;
 use crate::output::{HYPHEN_POINT, icon, instance_stdout_line};
 use crate::prompt::{
-	pick_instance, pick_instance_id, pick_instances, pick_loader, pick_minecraft_version, pick_side,
+	pick_instance, pick_instance_id, pick_instances, pick_optional_loader,
+	pick_optional_minecraft_version, pick_optional_side, pick_templates_to_inherit,
 };
 use crate::secrets::get_ms_client_id;
 
@@ -584,7 +585,7 @@ async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<(
 
 	// Build the instance
 	let id = pick_instance_id()?;
-	let instance_config = prompt_instance_config(data, plugin).await?;
+	let instance_config = prompt_instance_config(data, plugin, false).await?;
 
 	apply_modifications_and_write(
 		&mut raw_config,
@@ -605,9 +606,26 @@ async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<(
 pub async fn prompt_instance_config(
 	data: &mut CmdData<'_>,
 	plugin: Option<String>,
+	is_template: bool,
 ) -> anyhow::Result<InstanceConfig> {
 	let config = data.config.get();
-	let side = pick_side(None)?;
+	let from = pick_templates_to_inherit(config)?;
+	let parent_has_side = from.iter().any(|id| {
+		config
+			.templates
+			.get(&TemplateID::from(id.clone()))
+			.is_some_and(|template| template.config().instance.side.is_some())
+	});
+	let parent_has_version = from.iter().any(|id| {
+		config
+			.templates
+			.get(&TemplateID::from(id.clone()))
+			.is_some_and(|template| template.config().instance.version.is_some())
+	});
+	let allow_side_inherit = is_template || parent_has_side;
+	let allow_version_inherit = is_template || parent_has_version;
+
+	let side = pick_optional_side(allow_side_inherit)?;
 
 	let client = Client::new();
 	let core = config
@@ -627,14 +645,15 @@ pub async fn prompt_instance_config(
 		.get_version_manifest(None, UpdateDepth::Shallow, &mut NoOp)
 		.await?;
 
-	let version = pick_minecraft_version(&manifest.list).await?;
+	let version = pick_optional_minecraft_version(&manifest.list, allow_version_inherit).await?;
 
-	let loader = pick_loader(None, Some(side), &config.plugins, &data.paths).await?;
+	let loader = pick_optional_loader(true, side, &config.plugins, &data.paths).await?;
 
 	let instance_config = InstanceConfig {
-		side: Some(side),
-		version: Some(version.to_serialized()),
-		loader: Some(to_string_json(&loader)),
+		from: from.into_iter().collect(),
+		side,
+		version: version.map(|version| version.to_serialized()),
+		loader: loader.map(|loader| to_string_json(&loader)),
 		source_plugin: plugin,
 		..Default::default()
 	};

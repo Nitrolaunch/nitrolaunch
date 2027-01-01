@@ -98,7 +98,7 @@ async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<(
 	data.ensure_config(true).await?;
 	let mut raw_config = data.get_raw_config()?;
 	let id = pick_template_id()?;
-	let instance_config = prompt_instance_config(data, plugin).await?;
+	let instance_config = prompt_instance_config(data, plugin, true).await?;
 
 	apply_modifications_and_write(
 		&mut raw_config,
