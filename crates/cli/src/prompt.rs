@@ -140,10 +140,16 @@ pub async fn pick_loader(
 
 /// Pick an ID for a new instance
 pub fn pick_instance_id() -> anyhow::Result<InstanceID> {
-	Ok(Text::new("Type an ID for the instance")
-		.with_validator(IDValidator)
-		.prompt()?
-		.into())
+	Ok(pick_id("Type an ID for the instance")?.into())
+}
+
+/// Pick an ID for a new template
+pub fn pick_template_id() -> anyhow::Result<TemplateID> {
+	Ok(pick_id("Type an ID for the template")?.into())
+}
+
+fn pick_id(message: &str) -> anyhow::Result<String> {
+	Ok(Text::new(message).with_validator(IDValidator).prompt()?)
 }
 
 #[derive(Clone)]

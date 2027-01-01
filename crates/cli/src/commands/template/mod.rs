@@ -1,7 +1,7 @@
 use crate::{
-	commands::{call_plugin_subcommand, config::edit_temp_file},
+	commands::{call_plugin_subcommand, config::edit_temp_file, instance::prompt_instance_config},
 	output::{HYPHEN_POINT, icon},
-	prompt::{pick_instance, pick_instance_id, pick_template},
+	prompt::{pick_instance, pick_template, pick_template_id},
 };
 use std::ops::DerefMut;
 
@@ -42,6 +42,12 @@ pub enum TemplateSubcommand {
 	},
 	#[command(about = "Print useful information about a template")]
 	Info { template: Option<String> },
+	#[command(about = "Easily create a new template")]
+	Add {
+		/// A plugin to create this template with. Not all plugins support creating templates.
+		#[arg(short, long)]
+		plugin: Option<String>,
+	},
 	#[command(about = "Browse the components in a template")]
 	Browse { template: Option<String> },
 	#[command(about = "Edit configuration for a template")]
@@ -71,6 +77,7 @@ pub enum TemplateSubcommand {
 
 pub async fn run(subcommand: TemplateSubcommand, data: &mut CmdData<'_>) -> anyhow::Result<()> {
 	match subcommand {
+		TemplateSubcommand::Add { plugin } => add(data, plugin).await,
 		TemplateSubcommand::List { raw } => list(data, raw).await,
 		TemplateSubcommand::Info { template } => info(data, template).await,
 		TemplateSubcommand::Browse { template } => browse::run_template(data, template).await,
@@ -85,6 +92,31 @@ pub async fn run(subcommand: TemplateSubcommand, data: &mut CmdData<'_>) -> anyh
 			call_plugin_subcommand(args, Some("template"), data).await
 		}
 	}
+}
+
+async fn add(data: &mut CmdData<'_>, plugin: Option<String>) -> anyhow::Result<()> {
+	data.ensure_config(true).await?;
+	let mut raw_config = data.get_raw_config()?;
+	let id = pick_template_id()?;
+	let instance_config = prompt_instance_config(data, plugin).await?;
+
+	apply_modifications_and_write(
+		&mut raw_config,
+		vec![ConfigModification::AddTemplate(
+			id,
+			TemplateConfig::from_instance(instance_config),
+		)],
+		&data.paths,
+		&data.config.get().plugins,
+		data.output,
+	)
+	.await
+	.context("Failed to write modified config")?;
+
+	data.output
+		.display(MessageContents::Success("Template added".into()));
+
+	Ok(())
 }
 
 async fn list(data: &mut CmdData<'_>, raw: bool) -> anyhow::Result<()> {
@@ -300,7 +332,7 @@ async fn duplicate(
 	let new_id = if let Some(new_id) = new_id {
 		new_id.into()
 	} else {
-		pick_instance_id()?
+		pick_template_id()?
 	};
 
 	config
