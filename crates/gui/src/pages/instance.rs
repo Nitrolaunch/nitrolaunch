@@ -323,11 +323,7 @@ impl Component for InstancePage {
 
 		let tabs = SideTabs::from_state(tab)
 			.child(SelectOption::new(Tab::Info, "Info", Some("info")))
-			.child(SelectOption::new(
-				Tab::Content,
-				"Content",
-				Some("honeycomb"),
-			))
+			.child(SelectOption::new(Tab::Addons, "Addons", Some("honeycomb")))
 			.child(SelectOption::new(Tab::Console, "Console", Some("text")));
 		let tabs = rect()
 			.width(Size::flex(1.0))
@@ -342,7 +338,7 @@ impl Component for InstancePage {
 				id: self.id.clone(),
 			}
 			.into_element(),
-			Tab::Content => ContentConfig {
+			Tab::Addons => ContentConfig {
 				config_state: config_state.clone(),
 				parent_configs: PtrEq(parent_configs.clone()),
 				on_edit: Some(
@@ -382,7 +378,7 @@ impl Component for InstancePage {
 #[derive(PartialEq, Clone)]
 enum Tab {
 	Info,
-	Content,
+	Addons,
 	Console,
 }
 
