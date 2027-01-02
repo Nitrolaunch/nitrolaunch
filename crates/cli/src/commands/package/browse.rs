@@ -721,9 +721,9 @@ fn render(frame: &mut Frame, state: &mut State) {
 		WorkerState::Idle => Paragraph::new("Idle").style(Style::new().gray()),
 		WorkerState::Running => Paragraph::new("Running"),
 		WorkerState::Success => Paragraph::new("Success").style(Style::new().light_green()),
-		WorkerState::Error(error) => Paragraph::new(error.as_str()).style(Style::new().red()),
+		WorkerState::Error(..) => Paragraph::new("Failed. Check logs.").style(Style::new().red()),
 	};
-	frame.render_widget(worker_state, state_pane);
+	frame.render_widget(worker_state.right_aligned(), state_pane);
 
 	// Search bar
 	let search_block = state.search.block().unwrap();
