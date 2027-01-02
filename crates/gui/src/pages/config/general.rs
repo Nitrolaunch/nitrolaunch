@@ -130,10 +130,8 @@ impl Component for GeneralTab {
 		.maybe(templates.is_some(), |this| {
 			this.children(templates.unwrap())
 		});
-		let from_field = field("Parent Templates", "diagram", &theme, from_field).tip(
-			&front_state,
-			"Templates to derive default configuration from",
-		);
+		let from_field = field("Parent Templates", "diagram", &theme, from_field)
+			.tip(&front_state, "Templates to base this instance on");
 
 		let plugins_supporting_creation = plugins_supporting_creation.read();
 		let plugins_supporting_creation = plugins_supporting_creation.state();

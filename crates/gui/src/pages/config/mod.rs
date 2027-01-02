@@ -86,7 +86,7 @@ impl Component for ConfigPage {
 				},
 				ConfigKind::Template => match &item.id {
 					Some(id) if id.as_str() == BASE_TEMPLATE_ID => {
-						"Configuring base template".into()
+						"Configuring Base Template".into()
 					}
 					Some(id) => format!("Configuring template {id}"),
 					None => "Creating new template".into(),
