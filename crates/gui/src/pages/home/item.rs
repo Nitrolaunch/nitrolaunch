@@ -189,18 +189,11 @@ impl Component for InstanceListItem {
 
 			// Double click
 			if is_selected {
-				match info.ty {
-					ConfigKind::Instance => {
-						front_state2
-							.write()
-							.navigate(Page::Instance(info.id.clone()));
-					}
-					ConfigKind::Template => {
-						front_state2
-							.write()
-							.set_modal(Some(ModalType::Configuration(info.get_config_item())));
-					}
-				}
+				let page = match info.ty {
+					ConfigKind::Instance => Page::Instance(info.id.clone()),
+					ConfigKind::Template => Page::Template(info.id.clone()),
+				};
+				front_state2.write().navigate(page);
 			} else {
 				selected.set(Some(info.clone()))
 			}

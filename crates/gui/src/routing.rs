@@ -65,12 +65,13 @@ pub enum Page {
 	Packages(Option<BrowseFilters>),
 	Package(ArcPkgReq),
 	Instance(String),
+	Template(String),
 }
 
 impl Page {
 	pub fn get_category(&self) -> PageCategory {
 		match self {
-			Self::Home | Self::Instance(..) => PageCategory::Home,
+			Self::Home | Self::Instance(..) | Self::Template(..) => PageCategory::Home,
 			Self::Packages(..) | Self::Package(..) => PageCategory::Packages,
 		}
 	}
