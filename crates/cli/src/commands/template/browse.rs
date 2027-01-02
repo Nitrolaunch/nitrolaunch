@@ -1133,9 +1133,9 @@ fn render(frame: &mut Frame, state: &mut State) {
 	}
 
 	let hint = match state.focus {
-		Focus::Formats => "k/j for up/down; tab/enter to focus components; esc/q to quit",
+		Focus::Formats => "k/j: up/down; tab/enter: focus components; esc/q: quit",
 		Focus::Components if matches!(state.popup.as_ref(), Some(Popup::RemoveConfirmation(_))) => {
-			"y/enter to confirm removal; n/esc to cancel"
+			"y/enter: confirm removal; n/esc: cancel"
 		}
 		Focus::Components
 			if matches!(
@@ -1147,24 +1147,24 @@ fn render(frame: &mut Frame, state: &mut State) {
 				)
 			) =>
 		{
-			"k/j for up/down; enter to select; esc to cancel"
+			"k/j: up/down; enter: select; esc: cancel"
 		}
 		Focus::Components if state.is_removable() && state.is_editable() => {
-			"k/j for up/down; enter/l to open; esc/h to return; e to edit; r to remove; tab for formats"
+			"k/j: up/down; enter/l: open; esc/h: return; e: edit; r: remove; tab: formats"
 		}
 		Focus::Components if state.is_removable() => {
-			"k/j for up/down; enter/l to open; esc/h to return; r to remove; tab for formats"
+			"k/j: up/down; enter/l: open; esc/h: return; r: remove; tab: formats"
 		}
 		Focus::Components if state.is_editable() => {
-			"k/j for up/down; enter/l to open; esc/h to return; e to edit; tab for formats"
+			"k/j: up/down; enter/l: open; esc/h: return; e: edit; tab: formats"
 		}
-		Focus::Components => "k/j for up/down; enter/l to open; esc/h to return; tab for formats",
+		Focus::Components => "k/j: up/down; enter/l: open; esc/h: return; tab: formats",
 	};
 	let hint = if matches!(&state.mode, BrowseMode::Instance { .. })
 		&& state.focus == Focus::Components
 		&& state.popup.is_none()
 	{
-		format!("{hint}; i include; c copy")
+		format!("{hint}; i: include; c: copy")
 	} else {
 		hint.to_string()
 	};
