@@ -23,7 +23,7 @@ use crate::{
 	},
 	prelude::*,
 	routing::Page,
-	state::{BackEvent, ModalType},
+	state::BackEvent,
 	util::PtrEq,
 };
 
@@ -154,11 +154,6 @@ impl Component for FooterButton {
 							Selected::Single(TemplateMoreOption::More),
 							Rc::new(move |selected| match selected.single() {
 								TemplateMoreOption::More => {}
-								TemplateMoreOption::Delete => {
-									front_state2
-										.write()
-										.set_modal(Some(ModalType::DeleteTemplate(id.clone())));
-								}
 								TemplateMoreOption::Custom(idx) => {
 									if let Some(button) = more_buttons2.get(idx) {
 										run_dropdown_button(
@@ -181,10 +176,6 @@ impl Component for FooterButton {
 						.options_width(180.0)
 						.align_options_top()
 						.custom_buttons(more_buttons, TemplateMoreOption::Custom)
-						.maybe_child(info.is_deletable, || {
-							SelectOption::new(TemplateMoreOption::Delete, "Delete", Some("trash"))
-								.tip("Delete this template")
-						})
 						.into_element(),
 					)
 				}
@@ -201,16 +192,7 @@ impl Component for FooterButton {
 			.cross_align(Alignment::Center)
 			.maybe_child(left_button);
 
-		let is_non_editable_template = matches!(
-			&self.item,
-			FooterItem::InstanceOrTemplate(InstanceItemInfo {
-				ty: ConfigKind::Template,
-				is_editable: false,
-				..
-			})
-		);
-
-		let (fg, border, bg) = if self.item == FooterItem::None || is_non_editable_template {
+		let (fg, border, bg) = if self.item == FooterItem::None {
 			(theme.disabled, theme.disabled, theme.bg)
 		} else {
 			(theme.primary, theme.primary, theme.primary_bg)
@@ -235,12 +217,9 @@ impl Component for FooterButton {
 					}
 				},
 				ConfigKind::Template => {
-					if is_non_editable_template {
-						return;
-					}
 					front_state2
 						.write()
-						.set_modal(Some(ModalType::Configuration(info.get_config_item())));
+						.navigate(Page::Template(info.id.clone()));
 				}
 			},
 			FooterItem::InstallPackage(..) => {
@@ -252,12 +231,6 @@ impl Component for FooterButton {
 			.height(Size::fill())
 			.width(Size::px(128.0))
 			.center()
-			.maybe(is_non_editable_template, |this| {
-				this.tip(
-					&front_state,
-					"This template is from a plugin and cannot be edited",
-				)
-			})
 			.child(
 				button(&theme)
 					.width(Size::fill())
@@ -299,7 +272,6 @@ impl Component for FooterButton {
 #[derive(PartialEq, Clone)]
 enum TemplateMoreOption {
 	More,
-	Delete,
 	Custom(usize),
 }
 
