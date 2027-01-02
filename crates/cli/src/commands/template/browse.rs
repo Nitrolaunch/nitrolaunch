@@ -1169,18 +1169,15 @@ fn render(frame: &mut Frame, state: &mut State) {
 		hint.to_string()
 	};
 	let worker_status = match &state.worker_state {
-		WorkerState::Idle => "Idle".to_string(),
-		WorkerState::Running => "Loading...".to_string(),
-		WorkerState::Success => "Ready".to_string(),
-		WorkerState::Error(error) => error.clone(),
+		WorkerState::Idle => Paragraph::new("Idle").style(Style::new().gray()),
+		WorkerState::Running => Paragraph::new("Running"),
+		WorkerState::Success => Paragraph::new("Success").style(Style::new().light_green()),
+		WorkerState::Error(..) => Paragraph::new("Failed. Check logs.").style(Style::new().red()),
 	};
 	let status_layout = Layout::horizontal([Constraint::Fill(4), Constraint::Fill(1)]);
 	let [hint_area, worker_area] = status_area.layout(&status_layout);
 	frame.render_widget(Paragraph::new(hint), hint_area);
-	frame.render_widget(
-		Paragraph::new(worker_status).style(Style::new().gray()),
-		worker_area,
-	);
+	frame.render_widget(worker_status.right_aligned(), worker_area);
 	if let Some(popup) = &mut state.popup {
 		render_popup(
 			frame,
