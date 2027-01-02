@@ -524,17 +524,17 @@ fn render<'a>(frame: &mut Frame, state: &mut State<'a>) {
 	let keybinds_text = match state.focus {
 		FocusState::List => {
 			if can_unfocus_logs {
-				"q to quit; k/j for up/down; tab/enter to focus console; esc/l to stop viewing logs"
+				"q: quit; k/j: up/down; tab/enter: focus console; esc/l: stop viewing logs"
 			} else if is_log_mode {
-				"q to quit; k/j for up/down; tab/enter to focus console"
+				"q: quit; k/j: up/down; tab/enter: focus console"
 			} else {
-				"q to quit; k/j for up/down; tab/enter to focus console; l to view logs"
+				"q: quit; k/j: up/down; tab/enter: focus console; l: view logs"
 			}
 		}
 		FocusState::Console => {
-			"esc to return to list; h/k/j/l for scroll; enter to focus input; space to jump to bottom; a/i/w/e/c for filter"
+			"esc: return to list; h/k/j/l: scroll; enter: focus input; space: jump to bottom; a/i/w/e/c: filter"
 		}
-		FocusState::Input => "esc to exit search; enter to submit; up/down to navigate history",
+		FocusState::Input => "esc: exit search; enter: submit; up/down: navigate history",
 	};
 
 	let keybinds = Paragraph::new(keybinds_text);

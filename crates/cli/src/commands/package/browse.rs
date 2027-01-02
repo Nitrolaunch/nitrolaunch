@@ -707,13 +707,11 @@ fn render(frame: &mut Frame, state: &mut State) {
 	let state_pane = status_layout[1];
 
 	let keybinds_text = match state.focus {
-		FocusState::None => {
-			"q to quit; s to search; k/j for up/down; enter to select; tab/p to focus package"
-		}
-		FocusState::Search => "esc to exit search; enter to submit",
-		FocusState::Popup(..) => "esc to exit popup; k/j for up/down; enter to select",
-		FocusState::Preview => "esc to exit preview; k/j for scroll; i to install",
-		FocusState::InstallPrompt => "esc to exit prompt; k/j for up/down; enter to install",
+		FocusState::None => "q: quit; s: search; k/j: up/down; enter: select; tab/p: focus package",
+		FocusState::Search => "esc: exit search; enter: submit",
+		FocusState::Popup(..) => "esc: exit popup; k/j: up/down; enter: select",
+		FocusState::Preview => "esc: exit preview; k/j: scroll; i: install",
+		FocusState::InstallPrompt => "esc: exit prompt; k/j: up/down; enter: install",
 	};
 
 	let keybinds = Paragraph::new(keybinds_text);
