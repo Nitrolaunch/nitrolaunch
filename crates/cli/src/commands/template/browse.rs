@@ -12,7 +12,7 @@ use nitrolaunch::{
 	io::paths::Paths,
 	shared::{
 		control::Control,
-		id::TemplateID,
+		id::{InstanceID, TemplateID},
 		output::{MessageContents, NitroOutput, NoOp},
 	},
 	template::{Template, edit_component, get_component_contents, load_formats},
@@ -62,6 +62,7 @@ pub async fn run_instance(data: &mut CmdData<'_>, instance: Option<String>) -> a
 		data.config.take().unwrap(),
 		data.paths.clone(),
 		BrowseMode::Instance {
+			id: instance_id.to_string(),
 			instance_config,
 			instance_dir,
 		},
@@ -129,6 +130,7 @@ enum Focus {
 #[derive(Clone)]
 enum BrowseMode {
 	Instance {
+		id: String,
 		instance_config: InstanceConfig,
 		instance_dir: PathBuf,
 	},
@@ -163,8 +165,10 @@ struct State {
 	task_tx: Sender<Task>,
 	results_rx: Receiver<ComponentResult>,
 	edit_results_rx: Receiver<EditResult>,
-	remove_confirmation: Option<EditTarget>,
+	popup: Option<Popup>,
 	formats: Vec<ComponentFormat>,
+	instances: Vec<PopupItem>,
+	templates: Vec<PopupItem>,
 	format_list_state: ListState,
 	component_list_state: ListState,
 	focus: Focus,
@@ -175,7 +179,6 @@ struct State {
 	cache: HashMap<ComponentPath, ComponentSet>,
 	loading_path: Option<ComponentPath>,
 	edit_target: Option<EditTarget>,
-	editor: Option<Editor>,
 }
 
 impl State {
@@ -190,6 +193,35 @@ impl State {
 		let (task_tx, task_rx) = tokio::sync::mpsc::channel(8);
 		let (results_tx, results_rx) = tokio::sync::mpsc::channel(8);
 		let (edit_results_tx, edit_results_rx) = tokio::sync::mpsc::channel(8);
+		let mut instances: Vec<_> = config
+			.instances
+			.iter()
+			.filter(|(id, instance)| {
+				!matches!(&mode, BrowseMode::Instance { id: source, .. } if source == id.as_ref())
+					&& instance.dir().is_some()
+			})
+			.map(|(id, instance)| PopupItem {
+				id: id.to_string(),
+				label: instance
+					.config()
+					.name
+					.as_deref()
+					.map_or_else(|| id.to_string(), |name| format!("{name} ({id})")),
+			})
+			.collect();
+		let mut templates: Vec<_> = config
+			.templates
+			.iter()
+			.map(|(id, template)| {
+				let name = template.config().instance.name.as_deref();
+				PopupItem {
+					id: id.to_string(),
+					label: name.map_or_else(|| id.to_string(), |name| format!("{name} ({id})")),
+				}
+			})
+			.collect();
+		instances.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
+		templates.sort_by(|left, right| left.label.to_lowercase().cmp(&right.label.to_lowercase()));
 		let worker = tokio::spawn(worker_thread(
 			config,
 			paths,
@@ -214,8 +246,10 @@ impl State {
 			task_tx,
 			results_rx,
 			edit_results_rx,
-			remove_confirmation: None,
+			popup: None,
 			formats,
+			instances,
+			templates,
 			format_list_state,
 			component_list_state,
 			focus: Focus::Components,
@@ -226,7 +260,6 @@ impl State {
 			cache: HashMap::new(),
 			loading_path: None,
 			edit_target: None,
-			editor: None,
 		};
 		state.fetch_components();
 		state
@@ -416,8 +449,61 @@ impl State {
 		self.selected_remove_target().is_some()
 	}
 
+	fn selected_transfer_component(&self) -> Option<TemplateComponent> {
+		let (BrowseMode::Instance { .. }, ComponentSet::Discovered(components)) =
+			(&self.mode, &self.components)
+		else {
+			return None;
+		};
+		let format = self.selected_format()?;
+		let component = components.get(self.component_list_state.selected()?)?;
+		Some(TemplateComponent {
+			path: component.info.path.clone(),
+			format: format.id.clone(),
+			plugin: format.plugin.clone(),
+			name: component.info.name.clone(),
+			merge_mode: None,
+			hash: String::new(),
+			side: None,
+		})
+	}
+
+	fn prompt_include_component(&mut self) {
+		let Some(component) = self.selected_transfer_component() else {
+			return;
+		};
+		let mut selection = ListState::default();
+		selection.select_first();
+		self.popup = Some(Popup::SelectIncludeTarget {
+			component,
+			selection,
+		});
+	}
+
+	fn prompt_copy_component(&mut self) {
+		let Some(component) = self.selected_transfer_component() else {
+			return;
+		};
+		let Some(format) = self.selected_format() else {
+			return;
+		};
+		let mut modes: Vec<_> = format
+			.merge_modes
+			.iter()
+			.map(|(mode, description)| (*mode, description.clone()))
+			.collect();
+		modes.sort_by(|(left, _), (right, _)| merge_mode_label(left).cmp(merge_mode_label(right)));
+		let mut selection = ListState::default();
+		selection.select_first();
+		self.popup = Some(Popup::SelectCopyTarget {
+			component,
+			modes,
+			selection,
+		});
+	}
+
 	fn edit_selected_component(&mut self) {
-		if !self.is_editable() || self.edit_target.is_some() || self.editor.is_some() {
+		if !self.is_editable() || self.edit_target.is_some() || self.popup.is_some() {
 			return;
 		}
 
@@ -514,13 +600,13 @@ impl State {
 	}
 
 	fn prompt_remove_selected_component(&mut self) {
-		if self.remove_confirmation.is_some() || self.editor.is_some() {
+		if self.popup.is_some() {
 			return;
 		}
 		let Some(target) = self.selected_remove_target() else {
 			return;
 		};
-		self.remove_confirmation = Some(target);
+		self.popup = Some(Popup::RemoveConfirmation(target));
 	}
 
 	fn selected_remove_target(&self) -> Option<EditTarget> {
@@ -571,7 +657,7 @@ impl State {
 	}
 
 	fn confirm_remove_selected_component(&mut self) {
-		let Some(target) = self.remove_confirmation.take() else {
+		let Some(Popup::RemoveConfirmation(target)) = self.popup.take() else {
 			return;
 		};
 		let _ = self.task_tx.try_send(Task::RemoveComponent(target));
@@ -590,7 +676,7 @@ impl State {
 					match ControlEditor::new(control, Some(value)) {
 						Ok(editor) => {
 							self.edit_target = Some(target);
-							self.editor = Some(Editor::Control(editor));
+							self.popup = Some(Popup::Editor(Editor::Control(editor)));
 							self.worker_state = WorkerState::Success;
 						}
 						Err(error) => {
@@ -600,9 +686,9 @@ impl State {
 				}
 				ComponentContents::Text(contents) => {
 					self.edit_target = Some(target);
-					self.editor = Some(Editor::Text(TextArea::new(
+					self.popup = Some(Popup::Editor(Editor::Text(TextArea::new(
 						contents.split('\n').map(str::to_owned).collect(),
-					)));
+					))));
 				}
 				ComponentContents::Explore(_) => {}
 			},
@@ -615,7 +701,7 @@ impl State {
 				}
 				self.fetch_components();
 				self.edit_target = None;
-				self.editor = None;
+				self.popup = None;
 			}
 			EditResult::Removed(template_components) => {
 				if let (BrowseMode::Template { components, .. }, Some(template_components)) =
@@ -632,15 +718,18 @@ impl State {
 	}
 
 	fn handle_editor_key(&mut self, key: KeyEvent) {
-		let action = match self.editor.as_mut() {
-			Some(Editor::Control(editor)) => match editor.handle_key(key) {
+		let Some(Popup::Editor(editor)) = self.popup.as_mut() else {
+			return;
+		};
+		let action = match editor {
+			Editor::Control(editor) => match editor.handle_key(key) {
 				ControlEditorEvent::Pending => EditorAction::Pending,
 				ControlEditorEvent::Cancel => EditorAction::Cancel,
 				ControlEditorEvent::Save(value) => {
 					EditorAction::Save(ComponentEdit::Control(value))
 				}
 			},
-			Some(Editor::Text(editor)) => match key.code {
+			Editor::Text(editor) => match key.code {
 				KeyCode::Esc => EditorAction::Cancel,
 				KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
 					EditorAction::Save(ComponentEdit::Text(editor.lines().join("\n")))
@@ -650,25 +739,125 @@ impl State {
 					EditorAction::Pending
 				}
 			},
-			None => return,
 		};
 
 		match action {
 			EditorAction::Pending => {}
 			EditorAction::Cancel => {
-				self.editor = None;
+				self.popup = None;
 				self.edit_target = None;
 			}
 			EditorAction::Save(edit) => {
 				let Some(target) = &self.edit_target else {
 					return;
 				};
-				self.editor = None;
+				self.popup = None;
 				let _ = self.task_tx.try_send(Task::EditContents {
 					target: target.clone(),
 					edit,
 				});
 			}
+		}
+	}
+
+	fn handle_popup_key(&mut self, key: KeyEvent) {
+		if matches!(self.popup.as_ref(), Some(Popup::Editor(_))) {
+			self.handle_editor_key(key);
+			return;
+		}
+		if let Some(Popup::RemoveConfirmation(_)) = &self.popup {
+			match key.code {
+				KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+					self.confirm_remove_selected_component();
+				}
+				KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+					self.popup = None;
+				}
+				_ => {}
+			}
+			return;
+		}
+
+		if matches!(key.code, KeyCode::Up | KeyCode::Char('k')) {
+			if let Some(selection) = self.popup.as_mut().and_then(Popup::selection_mut) {
+				selection.select_previous();
+			}
+			return;
+		}
+		if matches!(key.code, KeyCode::Down | KeyCode::Char('j')) {
+			if let Some(selection) = self.popup.as_mut().and_then(Popup::selection_mut) {
+				selection.select_next();
+			}
+			return;
+		}
+		if key.code == KeyCode::Esc {
+			self.popup = None;
+			return;
+		}
+		if key.code != KeyCode::Enter {
+			return;
+		}
+
+		let Some(popup) = self.popup.take() else {
+			return;
+		};
+		match popup {
+			Popup::SelectIncludeTarget {
+				component,
+				selection,
+			} => {
+				if let Some(template_id) = selection
+					.selected()
+					.and_then(|index| self.templates.get(index))
+					.map(|item| item.id.clone())
+				{
+					let Some(format) = self.formats.iter().find(|format| {
+						format.id == component.format && format.plugin == component.plugin
+					}) else {
+						return;
+					};
+					let _ = self.task_tx.try_send(Task::Include {
+						component,
+						template_id,
+						format: format.clone(),
+					});
+				}
+			}
+			Popup::SelectCopyTarget {
+				component,
+				modes,
+				selection,
+			} => {
+				if let Some(instance_id) = selection
+					.selected()
+					.and_then(|index| self.instances.get(index))
+					.map(|item| item.id.clone())
+				{
+					let mut selection = ListState::default();
+					selection.select_first();
+					self.popup = Some(Popup::SelectMergeMode {
+						component,
+						instance_id,
+						modes,
+						selection,
+					});
+				}
+			}
+			Popup::SelectMergeMode {
+				component,
+				instance_id,
+				modes,
+				selection,
+			} => {
+				if let Some((merge_mode, _)) = selection.selected().and_then(|i| modes.get(i)) {
+					let _ = self.task_tx.try_send(Task::Copy {
+						component,
+						instance_id,
+						merge_mode: *merge_mode,
+					});
+				}
+			}
+			_ => {}
 		}
 	}
 
@@ -764,18 +953,8 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 
 		if let Some(key) = get_key()? {
 			should_render = true;
-			if state.remove_confirmation.is_some() {
-				match key.code {
-					KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-						state.confirm_remove_selected_component()
-					}
-					KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
-						state.remove_confirmation = None;
-					}
-					_ => {}
-				}
-			} else if state.editor.is_some() {
-				state.handle_editor_key(key);
+			if state.popup.is_some() {
+				state.handle_popup_key(key);
 			} else {
 				match key.code {
 					KeyCode::Char('q') => break,
@@ -815,6 +994,16 @@ fn renderer(terminal: &mut DefaultTerminal, mut state: State) -> anyhow::Result<
 					KeyCode::Char('r') => {
 						if state.focus == Focus::Components {
 							state.prompt_remove_selected_component()
+						}
+					}
+					KeyCode::Char('i') => {
+						if state.focus == Focus::Components {
+							state.prompt_include_component()
+						}
+					}
+					KeyCode::Char('c') => {
+						if state.focus == Focus::Components {
+							state.prompt_copy_component()
 						}
 					}
 					KeyCode::Backspace => state.navigate_parent(),
@@ -945,8 +1134,20 @@ fn render(frame: &mut Frame, state: &mut State) {
 
 	let hint = match state.focus {
 		Focus::Formats => "k/j for up/down; tab/enter to focus components; esc/q to quit",
-		Focus::Components if state.remove_confirmation.is_some() => {
+		Focus::Components if matches!(state.popup.as_ref(), Some(Popup::RemoveConfirmation(_))) => {
 			"y/enter to confirm removal; n/esc to cancel"
+		}
+		Focus::Components
+			if matches!(
+				state.popup.as_ref(),
+				Some(
+					Popup::SelectIncludeTarget { .. }
+						| Popup::SelectCopyTarget { .. }
+						| Popup::SelectMergeMode { .. }
+				)
+			) =>
+		{
+			"k/j for up/down; enter to select; esc to cancel"
 		}
 		Focus::Components if state.is_removable() && state.is_editable() => {
 			"k/j for up/down; enter/l to open; esc/h to return; e to edit; r to remove; tab for formats"
@@ -958,6 +1159,14 @@ fn render(frame: &mut Frame, state: &mut State) {
 			"k/j for up/down; enter/l to open; esc/h to return; e to edit; tab for formats"
 		}
 		Focus::Components => "k/j for up/down; enter/l to open; esc/h to return; tab for formats",
+	};
+	let hint = if matches!(&state.mode, BrowseMode::Instance { .. })
+		&& state.focus == Focus::Components
+		&& state.popup.is_none()
+	{
+		format!("{hint}; i include; c copy")
+	} else {
+		hint.to_string()
 	};
 	let worker_status = match &state.worker_state {
 		WorkerState::Idle => "Idle".to_string(),
@@ -972,23 +1181,108 @@ fn render(frame: &mut Frame, state: &mut State) {
 		Paragraph::new(worker_status).style(Style::new().gray()),
 		worker_area,
 	);
-	if let Some(editor) = &state.editor {
-		match editor {
-			Editor::Control(editor) => editor.render(frame, frame.area()),
-			Editor::Text(editor) => render_text_editor(
-				frame,
-				editor,
-				components_area,
-				state
-					.edit_target
-					.as_ref()
-					.map(|x| x.name.as_str())
-					.unwrap_or("component"),
-			),
+	if let Some(popup) = &mut state.popup {
+		render_popup(
+			frame,
+			popup,
+			&state.instances,
+			&state.templates,
+			state
+				.edit_target
+				.as_ref()
+				.map(|target| target.name.as_str()),
+			components_area,
+		);
+	}
+}
+
+fn render_popup(
+	frame: &mut Frame<'_>,
+	popup: &mut Popup,
+	instances: &[PopupItem],
+	templates: &[PopupItem],
+	edit_name: Option<&str>,
+	text_editor_area: Rect,
+) {
+	match popup {
+		Popup::Editor(Editor::Control(editor)) => editor.render(frame, frame.area()),
+		Popup::Editor(Editor::Text(editor)) => render_text_editor(
+			frame,
+			editor,
+			text_editor_area,
+			edit_name.unwrap_or("component"),
+		),
+		Popup::RemoveConfirmation(target) => render_remove_confirmation(frame, target),
+		Popup::SelectIncludeTarget { selection, .. } => render_selection_popup(
+			frame,
+			"Include component in template",
+			instances_or_templates(templates),
+			selection,
+			1,
+		),
+		Popup::SelectCopyTarget { selection, .. } => render_selection_popup(
+			frame,
+			"Copy component to instance",
+			instances_or_templates(instances),
+			selection,
+			1,
+		),
+		Popup::SelectMergeMode {
+			modes, selection, ..
+		} => {
+			let items = modes
+				.iter()
+				.map(|(mode, description)| {
+					ListItem::new(vec![
+						Line::raw(merge_mode_label(mode)),
+						Line::from(Span::styled(description.clone(), Style::new().gray())),
+					])
+				})
+				.collect();
+			render_selection_popup(frame, "Select merge mode", items, selection, 2);
 		}
 	}
-	if let Some(target) = &state.remove_confirmation {
-		render_remove_confirmation(frame, target);
+}
+
+fn instances_or_templates(items: &[PopupItem]) -> Vec<ListItem<'static>> {
+	items
+		.iter()
+		.map(|item| ListItem::new(item.label.clone()))
+		.collect()
+}
+
+fn render_selection_popup(
+	frame: &mut Frame<'_>,
+	title: &str,
+	items: Vec<ListItem<'static>>,
+	selection: &mut ListState,
+	item_height: u16,
+) {
+	let area = frame.area();
+	let width = area.width.min(72);
+	let height = area.height.min(
+		(items.len() as u16)
+			.saturating_mul(item_height)
+			.saturating_add(4)
+			.max(6),
+	);
+	let popup = Rect::new(
+		area.x + area.width.saturating_sub(width) / 2,
+		area.y + area.height.saturating_sub(height) / 2,
+		width,
+		height,
+	);
+	let block = rounded_block().title(title);
+	let inner = block.inner(popup);
+	frame.render_widget(Clear, popup);
+	frame.render_widget(block, popup);
+	if items.is_empty() {
+		frame.render_widget(Paragraph::new("No available targets").centered(), inner);
+	} else {
+		let list = List::new(items)
+			.highlight_symbol("> ")
+			.highlight_style(Style::new().green());
+		frame.render_stateful_widget(list, inner, selection);
 	}
 }
 
@@ -1010,7 +1304,10 @@ fn render_remove_confirmation(frame: &mut Frame<'_>, target: &EditTarget) {
 	let inner = block.inner(popup);
 	frame.render_widget(Clear, popup);
 	frame.render_widget(block, popup);
-	frame.render_widget(Paragraph::new(format!("Remove {path}?")).centered(), inner);
+	frame.render_widget(
+		Paragraph::new(format!("Remove {path}? y/enter yes; n/esc no")).centered(),
+		inner,
+	);
 }
 
 fn render_text_editor(frame: &mut Frame<'_>, editor: &TextArea<'static>, area: Rect, name: &str) {
@@ -1141,6 +1438,42 @@ fn component_item(
 	]))
 }
 
+struct PopupItem {
+	id: String,
+	label: String,
+}
+
+enum Popup {
+	Editor(Editor),
+	RemoveConfirmation(EditTarget),
+	SelectIncludeTarget {
+		component: TemplateComponent,
+		selection: ListState,
+	},
+	SelectCopyTarget {
+		component: TemplateComponent,
+		modes: Vec<(ComponentMergeMode, String)>,
+		selection: ListState,
+	},
+	SelectMergeMode {
+		component: TemplateComponent,
+		instance_id: String,
+		modes: Vec<(ComponentMergeMode, String)>,
+		selection: ListState,
+	},
+}
+
+impl Popup {
+	fn selection_mut(&mut self) -> Option<&mut ListState> {
+		match self {
+			Self::SelectIncludeTarget { selection, .. }
+			| Self::SelectCopyTarget { selection, .. }
+			| Self::SelectMergeMode { selection, .. } => Some(selection),
+			_ => None,
+		}
+	}
+}
+
 enum Task {
 	Discover {
 		format: ComponentFormat,
@@ -1161,6 +1494,16 @@ enum Task {
 		edit: ComponentEdit,
 	},
 	RemoveComponent(EditTarget),
+	Include {
+		component: TemplateComponent,
+		template_id: String,
+		format: ComponentFormat,
+	},
+	Copy {
+		component: TemplateComponent,
+		instance_id: String,
+		merge_mode: ComponentMergeMode,
+	},
 }
 
 type ComponentResult = (ComponentPath, ComponentSet);
@@ -1218,6 +1561,7 @@ async fn worker_thread(
 					BrowseMode::Instance {
 						instance_config,
 						instance_dir,
+						..
 					} => nitrolaunch::template::discover_components(
 						&format,
 						&key.path,
@@ -1229,9 +1573,7 @@ async fn worker_thread(
 					)
 					.await
 					.map(|components| ComponentSet::Discovered(components.into_iter().collect())),
-					BrowseMode::Template { .. } => Err(anyhow::anyhow!(
-						"Cannot discover instance components in template browsing mode"
-					)),
+					BrowseMode::Template { .. } => unreachable!(),
 				};
 				send_task_result(
 					key,
@@ -1264,9 +1606,7 @@ async fn worker_thread(
 							.collect();
 						ComponentSet::Template(components)
 					}),
-					BrowseMode::Instance { .. } => Err(anyhow::anyhow!(
-						"Cannot inspect template components in instance browsing mode"
-					)),
+					BrowseMode::Instance { .. } => unreachable!(),
 				};
 				send_task_result(
 					key,
@@ -1302,9 +1642,7 @@ async fn worker_thread(
 							_ => anyhow::bail!("Component contents are not explorable"),
 						})
 					}
-					BrowseMode::Instance { .. } => Err(anyhow::anyhow!(
-						"Cannot explore template components in instance browsing mode"
-					)),
+					BrowseMode::Instance { .. } => unreachable!(),
 				};
 				send_task_result(
 					key,
@@ -1319,6 +1657,7 @@ async fn worker_thread(
 					BrowseMode::Instance {
 						instance_dir,
 						instance_config,
+						..
 					} => {
 						get_component_contents(
 							&target.component,
@@ -1365,6 +1704,7 @@ async fn worker_thread(
 					BrowseMode::Instance {
 						instance_dir,
 						instance_config,
+						..
 					} => {
 						edit_component(
 							&target.component,
@@ -1426,6 +1766,90 @@ async fn worker_thread(
 					}
 				}
 			}
+			Task::Include {
+				component,
+				template_id,
+				format,
+			} => {
+				let result = match &mode {
+					BrowseMode::Instance {
+						instance_config,
+						instance_dir,
+						..
+					} => {
+						let template = config
+							.templates
+							.get_mut(&TemplateID::from(template_id))
+							.context("Template does not exist");
+						match template {
+							Ok(template) => {
+								template
+									.include(
+										&component,
+										&format,
+										instance_dir,
+										instance_config,
+										&paths,
+										&config.plugins,
+										&mut o,
+									)
+									.await
+							}
+							Err(error) => Err(error),
+						}
+					}
+					BrowseMode::Template { .. } => unreachable!(),
+				};
+				match result {
+					Ok(()) => {
+						let _ = state_tx.try_send(WorkerState::Success);
+					}
+					Err(error) => {
+						let _ = state_tx.try_send(WorkerState::Error(format!("{error:?}")));
+					}
+				}
+			}
+			Task::Copy {
+				mut component,
+				instance_id,
+				merge_mode,
+			} => {
+				component.merge_mode = Some(merge_mode);
+				let result = match &mode {
+					BrowseMode::Instance { id, .. } => {
+						let source_id = InstanceID::from(id.clone());
+						let dest_id = InstanceID::from(instance_id);
+						match (
+							config.instances.get(&source_id),
+							config.instances.get(&dest_id),
+						) {
+							(Some(source), Some(dest)) => {
+								source
+									.copy_components(
+										&[component],
+										dest,
+										&paths,
+										&config.plugins,
+										&mut o,
+									)
+									.await
+							}
+							_ => Err(anyhow::anyhow!(
+								"Source or destination instance does not exist"
+							)),
+						}
+					}
+					BrowseMode::Template { .. } => unreachable!(),
+				};
+				match result {
+					Ok(()) => {
+						let _ = state_tx.try_send(WorkerState::Success);
+					}
+					Err(error) => {
+						let _ = state_tx.try_send(WorkerState::Error(format!("{error:?}")));
+					}
+				}
+			}
 		}
 	}
 }
@@ -1441,6 +1865,7 @@ async fn remove(
 		BrowseMode::Instance {
 			instance_config,
 			instance_dir,
+			..
 		} => {
 			let storage_dir = paths.internal.join("components");
 			nitrolaunch::template::remove_component(
