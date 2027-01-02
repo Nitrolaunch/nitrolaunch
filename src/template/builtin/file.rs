@@ -532,7 +532,7 @@ impl FileFormat {
 				})
 			};
 			children.push(Subcomponent {
-				component: discovered_component(&child_path.to_string_lossy(), &name, is_directory),
+				component: discovered_component(&portable_path(&child_path), &name, is_directory),
 				data: populate_contents.then_some(Cow::Owned(child_data)),
 			});
 		}
@@ -563,7 +563,7 @@ impl FileFormat {
 				.to_string_lossy()
 				.into_owned();
 			let child_path = Path::new(parent_path).join(&entry);
-			let child_path_string = child_path.to_string_lossy().into_owned();
+			let child_path_string = portable_path(&child_path);
 			let is_directory = index.directories.contains(&entry);
 			let child_data = if is_directory {
 				let child_index = index.subtree(&entry);
@@ -665,6 +665,13 @@ fn relative_subpath(subpath: Option<&str>) -> anyhow::Result<PathBuf> {
 	Ok(path.to_owned())
 }
 
+fn portable_path(path: &Path) -> String {
+	path.components()
+		.map(|component| component.as_os_str().to_string_lossy().into_owned())
+		.collect::<Vec<_>>()
+		.join("/")
+}
+
 fn component_info(
 	path: &str,
 	name: Option<&str>,
@@ -741,7 +748,7 @@ fn contents_from_instance_directory(
 				file_type.is_dir(),
 				name.clone(),
 				component_info(
-					&display_path.to_string_lossy(),
+					&portable_path(&display_path),
 					Some(&name),
 					file_type.is_dir(),
 					None,
@@ -969,7 +976,7 @@ impl DirectoryIndex {
 					.unwrap_or_default()
 					.to_string_lossy()
 					.into_owned();
-				component_info(&path.to_string_lossy(), Some(&name), is_directory, None)
+				component_info(&portable_path(&path), Some(&name), is_directory, None)
 			})
 			.collect()
 	}
@@ -1020,19 +1027,10 @@ impl DirectoryIndex {
 		let file = File::create(path)?;
 		let mut writer = BufWriter::new(file);
 		for directory in &self.directories {
-			writeln!(
-				writer,
-				"{}",
-				directory.to_str().context("Invalid directory path")?
-			)?;
+			writeln!(writer, "{}", portable_path(directory))?;
 		}
 		for (subpath, hash) in &self.files {
-			writeln!(
-				writer,
-				"{}:{}",
-				subpath.to_str().context("Invalid file path")?,
-				hash
-			)?;
+			writeln!(writer, "{}:{hash}", portable_path(subpath))?;
 		}
 		writer.flush()?;
 		Ok(())
@@ -1071,11 +1069,11 @@ impl DirectoryIndex {
 		let mut hasher = blake3::Hasher::new();
 		for directory in &self.directories {
 			hasher.update(b"dir");
-			hasher.update(directory.to_str().unwrap_or_default().as_bytes());
+			hasher.update(portable_path(directory).as_bytes());
 		}
 		for (subpath, hash) in &self.files {
 			hasher.update(b"file");
-			hasher.update(subpath.to_str().unwrap_or_default().as_bytes());
+			hasher.update(portable_path(subpath).as_bytes());
 			hasher.update(hash.as_bytes());
 		}
 		*hasher.finalize().as_bytes()
