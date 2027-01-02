@@ -45,8 +45,7 @@ jobs:
       - if: ${{ matrix.os == 'ubuntu-latest'}}
         name: Run tests
         run: cargo test --workspace
-      - if: ${{ matrix.os == 'ubuntu-latest'}}
-        name: Run integration tests
+      - name: Run integration tests
         run: cargo run -p nitro_test
       - if: ${{ github.ref_name == 'main' }}
         name: Build CLI Release
